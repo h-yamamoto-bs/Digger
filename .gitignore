@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.venv-build/
+.mypy_cache/
+.pytest_cache/
+ui/node_modules/
+digger/web/
+build/
+dist/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

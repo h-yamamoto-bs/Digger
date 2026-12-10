@@ -1,0 +1,11 @@
+# Digger の実行に要るもの（設計 4.1）。下限は動作を確かめた版。
+pywebview>=6.2,<7
+olefile>=0.47,<0.48
+pypdf>=7.3,<8
+xlrd>=2.0.2,<3
+Send2Trash>=2.2,<3
+# 日本語の形態素解析（判定のタグ・相手先）。無くても規則だけで動く（品質が下がる。review/progress_analyze.md）
+SudachiPy>=0.7,<0.8
+sudachidict-core>=20240716
+# 任意：入れると文字コードの推定に使う（無くても動く）
+# charset-normalizer>=3.3

@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=9.2
+mypy>=2.4
+pyflakes>=4.1
