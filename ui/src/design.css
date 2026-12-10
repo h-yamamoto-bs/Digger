@@ -61,6 +61,51 @@ body { overflow: hidden; }
 .digger-explorer-title { padding: 6px 9px 12px; color: var(--colorNeutralForeground2); font-size: 12px; font-weight: 650; }
 .digger-explorer-chevron { inline-size: 15px; flex: none; display: inline-flex; }
 .digger-explorer-folder { flex: none; color: #ecc281; }
+.digger-explorer-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.digger-explorer-file-detail { border: 0; margin: 0; min-width: 0; padding: 0; }
+.fui-DialogBody.digger-explorer-fullscreen-body {
+  height: 100%;
+  max-height: none;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "title" "content";
+  background: var(--colorNeutralBackground2);
+}
+.digger-explorer-fullscreen-header {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+  background: var(--colorNeutralBackground1);
+}
+.digger-explorer-fullscreen-header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fui-DialogContent.digger-explorer-fullscreen-content {
+  grid-area: content;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.digger-explorer.digger-explorer-fullscreen {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+.digger-explorer-fullscreen .digger-explorer-sidebar {
+  max-height: none;
+  min-height: 0;
+  padding: 16px 12px;
+  border-inline-end: 1px solid var(--colorNeutralStroke2);
+  border-block-end: 0;
+}
+.digger-explorer-fullscreen > :last-child { min-height: 0; overflow: auto; }
+.digger-explorer-fullscreen .digger-explorer-folder-name { white-space: normal; overflow-wrap: anywhere; }
 .digger-evidence { border-top: 1px solid var(--colorNeutralStroke2); padding: 9px 0 0; }
 .digger-evidence summary { cursor: pointer; color: var(--colorNeutralForeground2); }
 .digger-evidence p { margin: 8px 0 0; }

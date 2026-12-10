@@ -2,6 +2,11 @@ import {
   Badge,
   Button,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
   Dropdown,
   Field,
   Menu,
@@ -22,6 +27,8 @@ import {
 import {
   AddRegular,
   ArrowExportRegular,
+  ArrowMaximizeRegular,
+  ArrowMinimizeRegular,
   ArrowSyncRegular,
   CheckmarkCircleRegular,
   ChevronDownRegular,
@@ -77,6 +84,7 @@ const useStyles = makeStyles({
   },
   treeBtn: {
     display: "flex",
+    boxSizing: "border-box",
     width: "100%",
     alignItems: "center",
     gap: "7px",
@@ -939,6 +947,8 @@ function TreeLevel(props: {
   focusedId: number | null;
   onFocus: (id: number) => void;
   onSelect: (n: PlanNode) => void;
+  expandedIds: ReadonlySet<number>;
+  onToggle: (id: number) => void;
   version: string;
   checks?: Map<number, number>;
 }) {
@@ -946,7 +956,6 @@ function TreeLevel(props: {
   const [items, setItems] = useState<PlanNode[] | null>(null);
   const [total, setTotal] = useState(0);
   const [err, setErr] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<number>>(new Set());
   useEffect(() => {
     let current = true;
     setItems(null);
@@ -966,7 +975,8 @@ function TreeLevel(props: {
     <ul role={props.depth === 0 ? "tree" : "group"} aria-label={props.depth === 0 ? "整理後のフォルダ" : undefined} style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {items.map((x) => {
         const hasKids = (x.child_count ?? 0) > 0;
-        const isOpen = open.has(x.id);
+        const isOpen = props.expandedIds.has(x.id);
+        const toggle = () => props.onToggle(x.id);
         return (
           <li key={x.id} role="treeitem" aria-label={x.name}
             aria-expanded={hasKids ? isOpen : undefined} aria-selected={props.selectedId === x.id}
@@ -977,12 +987,6 @@ function TreeLevel(props: {
               const item = e.currentTarget;
               const visible = Array.from(item.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
               const index = visible.indexOf(item);
-              const toggle = () => setOpen((prev) => {
-                const next = new Set(prev);
-                if (next.has(x.id)) next.delete(x.id);
-                else next.add(x.id);
-                return next;
-              });
               switch (e.key) {
                 case "ArrowDown": visible[index + 1]?.focus(); break;
                 case "ArrowUp": visible[index - 1]?.focus(); break;
@@ -1006,23 +1010,17 @@ function TreeLevel(props: {
             <div className={`${st.treeBtn} ${props.selectedId === x.id ? st.treeSel : ""}`}
               style={{ paddingLeft: 5 + props.depth * 16 }}
               onClick={(e) => { e.currentTarget.parentElement?.focus(); props.onSelect(x); }}
-              onDoubleClick={() => {
-                if (!hasKids) return;
-                setOpen((prev) => { const next = new Set(prev); if (next.has(x.id)) next.delete(x.id); else next.add(x.id); return next; });
-              }}>
+              onDoubleClick={hasKids ? toggle : undefined}>
               <span aria-hidden className="digger-explorer-chevron" onClick={(e) => {
                 if (!hasKids) return;
                 e.stopPropagation();
                 e.currentTarget.closest<HTMLElement>('[role="treeitem"]')?.focus();
-                const next = new Set(open);
-                if (isOpen) next.delete(x.id);
-                else next.add(x.id);
-                setOpen(next);
+                toggle();
               }}>
                 {hasKids ? isOpen ? <ChevronDownRegular /> : <ChevronRightRegular /> : null}
               </span>
               <FolderRegular aria-hidden className="digger-explorer-folder" />
-              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.name}</span>
+              <span className="digger-explorer-folder-name" title={x.name}>{x.name}</span>
               <span style={{ color: tokens.colorNeutralForeground3, fontSize: 12 }}>
                 {n(x.desc_files)} 件{x.status !== "approved" ? `・${NODE_STATUS_LABEL[x.status]}` : ""}
               </span>
@@ -1044,6 +1042,8 @@ function TreeLevel(props: {
                 focusedId={props.focusedId}
                 onFocus={props.onFocus}
                 onSelect={props.onSelect}
+                expandedIds={props.expandedIds}
+                onToggle={props.onToggle}
                 version={props.version}
                 checks={props.checks}
               />
@@ -1058,7 +1058,14 @@ function TreeLevel(props: {
 
 type PreviewSel = { kind: "node"; node: PlanNode } | { kind: "leave" } | { kind: "dup_copy" };
 
-function PreviewPane({ plan, compact, onChanged }: { plan: PlanBrief; compact?: boolean; onChanged?: (m: string) => void }) {
+function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onChanged }: {
+  plan: PlanBrief;
+  compact?: boolean;
+  fullscreen?: boolean;
+  onCloseFullscreen?: () => void;
+  locked?: boolean;
+  onChanged?: (m: string) => void;
+}) {
   const s = useCommon();
   const st = useStyles();
   const [sel, setSel] = useState<PreviewSel | null>(null);
@@ -1105,10 +1112,29 @@ function PreviewPane({ plan, compact, onChanged }: { plan: PlanBrief; compact?: 
     setRecursive((x.direct_files ?? 0) === 0 && (x.child_count ?? 0) > 0);
   };
   const [focused, setFocused] = useState<number | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const toggle = (id: number) => setExpandedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
   const tree = (
     <div className={compact ? st.tree : "digger-explorer-sidebar"}>
       {!compact && <div className="digger-explorer-title">フォルダ</div>}
-      <TreeLevel planId={plan.id} parentId={null} depth={0} selectedId={sel?.kind === "node" ? sel.node.id : null} focusedId={focused} onFocus={setFocused} onSelect={pick} version={ver} checks={checks} />
+      <TreeLevel
+        planId={plan.id}
+        parentId={null}
+        depth={0}
+        selectedId={sel?.kind === "node" ? sel.node.id : null}
+        focusedId={focused}
+        onFocus={setFocused}
+        onSelect={pick}
+        expandedIds={expandedIds}
+        onToggle={toggle}
+        version={ver}
+        checks={checks}
+      />
       <div style={{ borderTop: `1px solid ${tokens.colorNeutralStroke3}`, marginTop: 6, paddingTop: 6 }}>
         <button type="button" className={`${st.treeBtn} ${sel?.kind === "dup_copy" ? st.treeSel : ""}`} onClick={() => setSel({ kind: "dup_copy" })}>
           <DocumentRegular aria-hidden /> 重複ファイル {n(plan.items.dup_copy)} 件
@@ -1120,39 +1146,38 @@ function PreviewPane({ plan, compact, onChanged }: { plan: PlanBrief; compact?: 
     </div>
   );
   if (compact) return tree;
-  return (
-    <div className={s.col}>
-      <div className="digger-explorer">
-        {tree}
-        <div className={s.col}>
-          {sel ? (
-            <>
-              <div className={s.row}>
-                <Text weight="semibold" style={{ wordBreak: "break-all" }}>
-                  {sel.kind === "node" ? sel.node.rel_path : sel.kind === "leave" ? "元の場所に残すファイル" : "置かない写し"}
-                </Text>
-                {sel.kind === "node" && (sel.node.child_count ?? 0) > 0 && (
-                  <Checkbox checked={recursive} onChange={(_, d) => setRecursive(Boolean(d.checked))} label="下のフォルダの分も出す" />
-                )}
-              </div>
-              <VirtualTable
-                ariaLabel="選んだ場所のファイル"
-                list={files}
-                getKey={(f) => f.file_id}
-                activeKey={file}
-                rowHeight={44}
-                height={480}
-                emptyText="ここに置くファイルはありません。"
-                onOpen={(f) => setFile(f.file_id)}
-                columns={[
-                  {
-                    key: "d",
-                    header: sel.kind === "node" ? "置く名前／いまの場所" : "ファイル／理由",
-                    width: "minmax(0, 1fr)",
-                    render: (f) => (
-                      <div className="digger-explorer-file" title={f.rel_path}>
-                        <DocumentRegular aria-hidden />
-                        <div className={st.two}>
+  const explorer = (
+    <div className={fullscreen ? "digger-explorer digger-explorer-fullscreen" : "digger-explorer"}>
+      {tree}
+      <div className={s.col}>
+        {sel ? (
+          <>
+            <div className={s.row}>
+              <Text weight="semibold" style={{ wordBreak: "break-all" }}>
+                {sel.kind === "node" ? sel.node.rel_path : sel.kind === "leave" ? "元の場所に残すファイル" : "置かない写し"}
+              </Text>
+              {sel.kind === "node" && (sel.node.child_count ?? 0) > 0 && (
+                <Checkbox checked={recursive} onChange={(_, d) => setRecursive(Boolean(d.checked))} label="下のフォルダの分も出す" />
+              )}
+            </div>
+            <VirtualTable
+              ariaLabel="選んだ場所のファイル"
+              list={files}
+              getKey={(f) => f.file_id}
+              activeKey={file}
+              rowHeight={44}
+              height={fullscreen ? "max(240px, calc(100vh - 190px))" : 480}
+              emptyText="ここに置くファイルはありません。"
+              onOpen={(f) => setFile(f.file_id)}
+              columns={[
+                {
+                  key: "d",
+                  header: sel.kind === "node" ? "置く名前／いまの場所" : "ファイル／理由",
+                  width: "minmax(0, 1fr)",
+                  render: (f) => (
+                    <div className="digger-explorer-file" title={f.rel_path}>
+                      <DocumentRegular aria-hidden />
+                      <div className={st.two}>
                         <span className={st.strong}>
                           {sel.kind === "node" ? f.dest_name : f.name}
                           <RecordMark r={f.record} />
@@ -1160,20 +1185,21 @@ function PreviewPane({ plan, compact, onChanged }: { plan: PlanBrief; compact?: 
                           {f.needs_check ? <span style={{ color: tokens.colorPaletteDarkOrangeForeground1 }}>（要確認）</span> : null}
                         </span>
                         <span className={st.sub}>{sel.kind === "leave" ? f.leave_reason_text : f.rel_path}</span>
-                        </div>
                       </div>
-                    ),
-                  },
-                  { key: "z", header: "大きさ", width: "72px", align: "end", render: (f) => bytes(f.size) },
-                ]}
-              />
-            </>
-          ) : (
-            <Text className={s.muted}>フォルダを選択</Text>
-          )}
-          {file && (
-            <details className="digger-evidence" open>
-              <summary>ファイルの詳細</summary>
+                    </div>
+                  ),
+                },
+                { key: "z", header: "大きさ", width: "72px", align: "end", render: (f) => bytes(f.size) },
+              ]}
+            />
+          </>
+        ) : (
+          <Text className={s.muted}>フォルダを選択</Text>
+        )}
+        {file && (
+          <details className="digger-evidence" open>
+            <summary>ファイルの詳細</summary>
+            <fieldset disabled={locked} className="digger-explorer-file-detail">
               <PlanFileDetail
                 planId={plan.id}
                 fileId={file}
@@ -1181,11 +1207,31 @@ function PreviewPane({ plan, compact, onChanged }: { plan: PlanBrief; compact?: 
                 deepest={plan.style ? 0 : depthOf(plan)}
                 onMoved={(m) => onChanged?.(m)}
               />
-            </details>
-          )}
-        </div>
+            </fieldset>
+          </details>
+        )}
       </div>
     </div>
+  );
+  if (!fullscreen) return explorer;
+  return (
+    <Dialog open onOpenChange={(_, data) => { if (!data.open) onCloseFullscreen?.(); }}>
+      <DialogSurface
+        aria-describedby={undefined}
+        style={{ width: "100vw", height: "100vh", maxWidth: "none", maxHeight: "none", padding: 0, border: 0, borderRadius: 0 }}
+      >
+        <DialogBody className="digger-explorer-fullscreen-body">
+          <header className="digger-explorer-fullscreen-header">
+            <DialogTitle>フォルダ構成</DialogTitle>
+            <Text className={s.muted}>{plan.name}</Text>
+            <Button icon={<ArrowMinimizeRegular />} onClick={onCloseFullscreen}>全画面を閉じる</Button>
+          </header>
+          <DialogContent className="digger-explorer-fullscreen-content">
+            {explorer}
+          </DialogContent>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }
 
@@ -1596,6 +1642,8 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing }: { planId
   const [plan, setPlan] = useState<PlanDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [view, setView] = useState("preview");
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [axes, setAxes] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -1701,6 +1749,11 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing }: { planId
             </Text>
           </div>
           <div className={s.row}>
+            {view === "preview" && (
+              <Button ref={fullscreenButton} appearance="primary" icon={<ArrowMaximizeRegular />} aria-haspopup="dialog" onClick={() => setFullscreen(true)}>
+                フォルダ構成を全画面で見る
+              </Button>
+            )}
             {editable && (
               <Button icon={<EditRegular />} onClick={() => setAxes(true)}>
                 分け方を変える
@@ -1805,7 +1858,18 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing }: { planId
         <Tab value="naming">名前の入出力</Tab>
       </TabList>
       {view === "review" && <LevelReview plan={plan} onChanged={changed} />}
-      {view === "preview" && <PreviewPane plan={plan} onChanged={(m) => changed(m)} />}
+      {view === "preview" && (
+        <PreviewPane
+          plan={plan}
+          fullscreen={fullscreen}
+          onCloseFullscreen={() => {
+            setFullscreen(false);
+            requestAnimationFrame(() => fullscreenButton.current?.focus());
+          }}
+          locked={!!lockKind}
+          onChanged={changed}
+        />
+      )}
       {view === "compare" && <ComparePane plans={plans} left={plan} onPropose={onPropose} busy={proposing} />}
       {view === "rules" && (
         <div className={s.card}>
