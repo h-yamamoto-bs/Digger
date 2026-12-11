@@ -21,7 +21,7 @@ interface AppStore {
   setGroupsTab: (t: string) => void;
   setStage: (s: Stage) => void;
   setUnverifiedOpen: (v: boolean) => void;
-  refresh: () => Promise<void>;
+  refresh: (openedSession?: SessionState) => Promise<void>;
   bump: () => void;
   runJob: (kind: string, params?: Record<string, unknown>) => Promise<JobState>;
   resumeJob: (job: JobState) => Promise<JobState>;
@@ -48,8 +48,8 @@ export const useApp = create<AppStore>((set, get) => ({
   bump: () => set((s) => ({ version: s.version + 1 })),
   closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, surveyNotice: null, stage: "home" }),
 
-  refresh: async () => {
-    const st = await call<SessionState>("session_state");
+  refresh: async (openedSession) => {
+    const st = openedSession ?? await call<SessionState>("session_state");
     if (!st.open) {
       set({ session: null, inventory: null, groupSummary: null, refreshError: null });
       return;
