@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ApiError, call, jobRunningText } from "./api/client";
+import { ApiError, call, jobRunningText, userMessage } from "./api/client";
 import type { GroupSummary, InventorySummary, JobState, SessionState } from "./api/types";
 
 export type Stage = "home" | "survey" | "groups" | "plans" | "execute" | "output";
@@ -9,6 +9,7 @@ interface AppStore {
   stage: Stage;
   inventory: InventorySummary | null;
   groupSummary: GroupSummary | null;
+  refreshError: string | null;
   /** 台帳が変わったら増やす。各画面はこれを見て読み直す。 */
   version: number;
   job: JobState | null;
@@ -34,6 +35,7 @@ export const useApp = create<AppStore>((set, get) => ({
   stage: "home",
   inventory: null,
   groupSummary: null,
+  refreshError: null,
   version: 0,
   job: null,
   unverifiedOpen: false,
@@ -42,12 +44,12 @@ export const useApp = create<AppStore>((set, get) => ({
   setStage: (stage) => set({ stage }),
   setUnverifiedOpen: (v) => set({ unverifiedOpen: v }),
   bump: () => set((s) => ({ version: s.version + 1 })),
-  closeSession: () => set({ session: null, inventory: null, groupSummary: null, stage: "home" }),
+  closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, stage: "home" }),
 
   refresh: async () => {
     const st = await call<SessionState>("session_state");
     if (!st.open) {
-      set({ session: null, inventory: null, groupSummary: null });
+      set({ session: null, inventory: null, groupSummary: null, refreshError: null });
       return;
     }
     let inventory: InventorySummary | null = null;
@@ -58,7 +60,7 @@ export const useApp = create<AppStore>((set, get) => ({
     if (st.extensions?.analyze?.analyzed) {
       groupSummary = await call<GroupSummary>("group_summary");
     }
-    set((s) => ({ session: st, inventory, groupSummary, version: s.version + 1 }));
+    set((s) => ({ session: st, inventory, groupSummary, refreshError: null, version: s.version + 1 }));
   },
 
   runJob: async (kind, params = {}) => {
@@ -81,8 +83,13 @@ export const useApp = create<AppStore>((set, get) => ({
         set({ job: cur });
       }
     } finally {
-      set({ job: null });
-      await get().refresh().catch(() => undefined);
+      try {
+        await get().refresh();
+      } catch (e) {
+        set({ refreshError: userMessage(e) });
+      } finally {
+        set({ job: null });
+      }
     }
     return cur;
   },

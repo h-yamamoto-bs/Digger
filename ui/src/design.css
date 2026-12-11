@@ -128,3 +128,21 @@ body { overflow: hidden; }
 .digger-explorer [role="treeitem"]:focus-visible > div { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
 .digger-explorer-file { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .digger-explorer-file > svg { flex: none; color: var(--colorNeutralForeground3); }
+
+.digger-results-loading {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.digger-results-loading .digger-mark {
+  width: 56px;
+  height: 56px;
+  font-size: 30px;
+  animation: digger-result-turn 1.4s ease-in-out infinite;
+}
+@keyframes digger-result-turn {
+  to { transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .digger-results-loading .digger-mark { animation: none; }
+}
