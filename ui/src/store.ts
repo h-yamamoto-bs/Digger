@@ -10,6 +10,7 @@ interface AppStore {
   inventory: InventorySummary | null;
   groupSummary: GroupSummary | null;
   refreshError: string | null;
+  surveyNotice: string | null;
   /** 台帳が変わったら増やす。各画面はこれを見て読み直す。 */
   version: number;
   job: JobState | null;
@@ -36,6 +37,7 @@ export const useApp = create<AppStore>((set, get) => ({
   inventory: null,
   groupSummary: null,
   refreshError: null,
+  surveyNotice: null,
   version: 0,
   job: null,
   unverifiedOpen: false,
@@ -44,7 +46,7 @@ export const useApp = create<AppStore>((set, get) => ({
   setStage: (stage) => set({ stage }),
   setUnverifiedOpen: (v) => set({ unverifiedOpen: v }),
   bump: () => set((s) => ({ version: s.version + 1 })),
-  closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, stage: "home" }),
+  closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, surveyNotice: null, stage: "home" }),
 
   refresh: async () => {
     const st = await call<SessionState>("session_state");
@@ -54,11 +56,12 @@ export const useApp = create<AppStore>((set, get) => ({
     }
     let inventory: InventorySummary | null = null;
     let groupSummary: GroupSummary | null = null;
-    if (st.scan_completed || (st.file_count ?? 0) > 0) {
-      inventory = await call<InventorySummary>("inventory_summary");
-    }
     if (st.extensions?.analyze?.analyzed) {
-      groupSummary = await call<GroupSummary>("group_summary");
+      const result = await call<{ inventory: InventorySummary; groupSummary: GroupSummary }>("result_summary");
+      inventory = result.inventory;
+      groupSummary = result.groupSummary;
+    } else if (st.scan_completed || (st.file_count ?? 0) > 0) {
+      inventory = await call<InventorySummary>("inventory_summary");
     }
     set((s) => ({ session: st, inventory, groupSummary, refreshError: null, version: s.version + 1 }));
   },

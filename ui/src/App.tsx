@@ -27,7 +27,7 @@ import {
 } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
 import { call, ready, userMessage } from "./api/client";
-import { ErrorBar } from "./components/common";
+import { ErrorBar, ResultLoading } from "./components/common";
 import { JobBar } from "./components/JobBar";
 import { UnverifiedDialog } from "./components/UnverifiedDialog";
 import { n } from "./lib/format";
@@ -306,7 +306,7 @@ export function App() {
   const refresh = useApp((x) => x.refresh);
   const resumeJob = useApp((x) => x.resumeJob);
   const refreshError = useApp((x) => x.refreshError);
-  const loadingResults = job?.state === "done" && (job.kind === "scan" || job.kind === "analyze");
+  const loadingResults = Boolean(job && job.state !== "running");
   const [helpOpen, setHelpOpen] = useState(false);
   const helpButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -368,9 +368,7 @@ export function App() {
           <Nav />
           <main className={s.main} aria-label="画面">
             {loadingResults ? (
-              <div className="digger-results-loading" role="status" aria-label="調査結果を読み込み中">
-                <span className="digger-mark"><ScanRegular aria-hidden /></span>
-              </div>
+              <ResultLoading />
             ) : refreshError ? (
               <div style={{ padding: 20 }}>
                 <ErrorBar title="結果を読み込めませんでした" text={refreshError} />

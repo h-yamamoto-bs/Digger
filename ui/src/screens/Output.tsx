@@ -1,4 +1,4 @@
-import { Button, Checkbox, Dropdown, Field, Input, Option, Text } from "@fluentui/react-components";
+import { Button, Spinner, Checkbox, Dropdown, Field, Input, Option, Text } from "@fluentui/react-components";
 import { DeleteRegular, DocumentArrowRightRegular, FolderOpenRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 import { call, userMessage } from "../api/client";
@@ -69,6 +69,7 @@ export function OutputScreen() {
           >
             ファイルの一覧を書き出す
           </Button>
+          {pred.busy && <Spinner size="small" label="書き出し中" />}
           <ErrorBar text={pred.error} />
           {predRes && (
             <InfoBar intent="success" title="書き出しました">
@@ -79,7 +80,7 @@ export function OutputScreen() {
 
         <div className={s.card}>
           <h2 className={s.h3}>対応表 · CSV</h2>
-          {execs.length === 0 ? (
+          {!info && !err ? <Spinner size="small" label="実行履歴を読み込み中" /> : err ? null : execs.length === 0 ? (
             <Text className={s.muted}>まだ整理を実行していないため、対応表はありません。</Text>
           ) : (
             <>
@@ -106,6 +107,7 @@ export function OutputScreen() {
               >
                 対応表を書き出す
               </Button>
+              {map.busy && <Spinner size="small" label="書き出し中" />}
               <ErrorBar text={map.error} />
               {mapRes && (
                 <InfoBar intent="success" title="書き出しました">
@@ -145,6 +147,7 @@ export function OutputScreen() {
           >
             JSON を書き出す
           </Button>
+          {inv.busy && <Spinner size="small" label="書き出し中" />}
           <ErrorBar text={inv.error} />
           {invRes && (
             <InfoBar intent="success" title="書き出しました">

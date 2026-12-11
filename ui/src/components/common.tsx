@@ -15,6 +15,7 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
+import { ScanRegular } from "@fluentui/react-icons";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { userMessage } from "../api/client";
@@ -64,6 +65,14 @@ export const useCommon = makeStyles({
   kv: { display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: "12px", rowGap: "4px", alignItems: "baseline" },
   danger: { color: tokens.colorPaletteRedForeground1 },
 });
+
+export function ResultLoading() {
+  return (
+    <div className="digger-results-loading" role="status" aria-label="読み込み中">
+      <span className="digger-mark"><ScanRegular aria-hidden /></span>
+    </div>
+  );
+}
 
 /** 一覧の 3 状態（読み込み中・空・失敗）。どれでもなければ children。 */
 export function ListState(props: {

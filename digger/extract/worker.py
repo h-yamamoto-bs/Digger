@@ -129,15 +129,15 @@ class WorkerPool:
             # 空いているワーカーに配る
             while not exhausted:
                 idle = [w for w in self.workers if w.task_id is None]
-                if not idle and len(self.workers) < self.n:
-                    idle = [self._spawn()]
-                if not idle:
+                if not idle and len(self.workers) >= self.n:
                     break
                 try:
                     task, args = next(it)
                 except StopIteration:
                     exhausted = True
                     break
+                if not idle:
+                    idle = [self._spawn()]
                 next_id += 1
                 try:
                     idle[0].send(next_id, task, args)
