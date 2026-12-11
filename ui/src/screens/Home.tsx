@@ -94,6 +94,7 @@ export function HomeScreen() {
     }
   };
   useEffect(() => {
+    if (open.busy || create.busy) return;
     void load();
     call<AppInfo>("app_info").then(setInfo, () => undefined);
   }, [session?.session_id]);
@@ -104,7 +105,7 @@ export function HomeScreen() {
     setRoot(cleaned);
     const session = await create.run(async () => {
       const created = await call<SessionState>("session_create", { root: cleaned });
-      await refresh();
+      await refresh(created);
       return created;
     });
     if (!session) return;
@@ -117,8 +118,12 @@ export function HomeScreen() {
   };
   const doOpen = async (id: string) => {
     await open.run(async () => {
-      await call<SessionState>("session_open", { id });
-      await refresh();
+      // 重い台帳を開く前に、クリックで切り替わった待機画面を描画する。
+      if (document.visibilityState === "visible") {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      }
+      const opened = await call<SessionState>("session_open", { id });
+      await refresh(opened);
       useApp.setState({ surveyNotice: null });
       setStage("survey");
     });
@@ -177,7 +182,7 @@ export function HomeScreen() {
       <section className="digger-home-history">
         <h2 className={s.h3}>調査履歴</h2>
         <ErrorBar text={open.error} title="調査を開けませんでした" />
-        <ListState loading={items === null && !listErr} error={listErr} empty={items?.length === 0} emptyText="調査履歴はありません。" onRetry={() => void load()}>
+        {items === null && !listErr ? <ResultLoading /> : <ListState loading={false} error={listErr} empty={items?.length === 0} emptyText="調査履歴はありません。" onRetry={() => void load()}>
           <Table aria-label="調査履歴" size="small">
             <TableHeader>
               <TableRow>
@@ -243,7 +248,7 @@ export function HomeScreen() {
               })}
             </TableBody>
           </Table>
-        </ListState>
+        </ListState>}
       </section>
 
       <DeleteSessionDialog

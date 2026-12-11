@@ -305,6 +305,7 @@ export function App() {
   const job = useApp((x) => x.job);
   const refresh = useApp((x) => x.refresh);
   const resumeJob = useApp((x) => x.resumeJob);
+  const unverifiedOpen = useApp((x) => x.unverifiedOpen);
   const refreshError = useApp((x) => x.refreshError);
   const loadingResults = Boolean(job && job.state !== "running");
   const [helpOpen, setHelpOpen] = useState(false);
@@ -378,7 +379,7 @@ export function App() {
             <div style={{ display: loadingResults || refreshError ? "none" : "contents" }}><Screen /></div>
           </main>
           {helpOpen && <HelpPanel close={closeHelp} panel={panel} />}
-          <UnverifiedDialog />
+          {unverifiedOpen && <UnverifiedDialog />}
         </div>
       )}
     </FluentProvider>
