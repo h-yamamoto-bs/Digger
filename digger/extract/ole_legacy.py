@@ -47,6 +47,16 @@ def parse_doc_ole(ole: olefile.OleFileIO) -> str:
     flags = struct.unpack_from("<H", wd, 0x0A)[0]
     if flags & 0x0100:
         raise Encrypted("暗号化(パスワード付き)文書")
+    # Word 6/95 の非複合文書は、本文が WordDocument 内に連続している。
+    # fcMin/fcMac の外は書式情報なので、本文として復号しない。
+    ident, version = struct.unpack_from("<HH", wd)
+    if ident == 0xA5DC and version in (0x65, 0x68) and not flags & 0x0004:
+        start, end = struct.unpack_from("<II", wd, 0x18)
+        main_chars = struct.unpack_from("<I", wd, 0x34)[0]
+        lang = struct.unpack_from("<H", wd, 6)[0] & 0x3FF
+        enc = {0x11: "cp932", 0x09: "cp1252", 0x07: "cp1252", 0x0C: "cp1252"}.get(lang)
+        if enc and 0x38 <= start <= end <= len(wd):
+            return _clean_ole_text(wd[start:end].decode(enc)[:main_chars])
     table_name = "1Table" if flags & 0x0200 else "0Table"
     if not ole.exists(table_name):
         raise _Fragments(_utf16_runs(wd))
