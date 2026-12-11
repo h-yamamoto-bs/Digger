@@ -18,8 +18,8 @@ from .common import OPTIONS, Corrupted, Encrypted, LibraryMessages, Unsupported,
 # PDF 5：日本語などの定義済み CMap（90msp-RKSJ-H、EUC-H など）を正しく復号し、復号できない文字が多いものに
 #    mojibake の印（判定の担当）。
 BASE_EXTRACTOR_VERSION = "4"
-KIND_EXTRACTOR_VERSION = {"pdf": "5"}
-EXTRACTOR_VERSION = "5"   # 今の抽出器全体の版（表示用。ファイルごとの比較は extractor_version(ext)）
+KIND_EXTRACTOR_VERSION = {"pdf": "5", "doc": "6", "xls": "6"}
+EXTRACTOR_VERSION = "6"   # 今の抽出器全体の版（表示用。ファイルごとの比較は extractor_version(ext)）
 
 CFB_SIGNATURE = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"
 ZIP_SIGNATURE = b"PK\x03\x04"
@@ -95,6 +95,10 @@ def _dispatch(path: str, ext: str) -> dict:
         head = f.read(8)
     if head.startswith(CFB_SIGNATURE):
         return _cfb(path, kind)
+    # Excel 2～4 などの単独 BIFF ストリームには OLE の外枠がない。
+    if kind == "xls" and head[:2] in (b"\x09\x00", b"\x09\x02", b"\x09\x04", b"\x09\x08"):
+        from . import ole_legacy
+        return ole_legacy.extract_xls(path, None)
     if kind in OOXML_KINDS:
         if not head.startswith(b"PK"):
             raise Corrupted("Office の新しい形式（docx・xlsx・pptx）のファイルではありません")
