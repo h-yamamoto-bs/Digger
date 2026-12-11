@@ -90,7 +90,7 @@ CHOICES: dict[str, dict[str, Any]] = {
     "grain": {
         "question": "仕事の種類の中を、さらに細かく分けますか",
         "description": "細かく分けると「経理・財務／経費精算」のように探しやすくなり、フォルダの数は増えます。",
-        "choices": [("fine", "細かく分ける", "仕事の種類の中を、何についての資料かでもう 1 段分けます"),
+        "choices": [("fine", "細かく分ける", "仕事の種類の中を主題で分け、関連する版・記録・様式を下のフォルダに分けます"),
                     ("coarse", "分けない", "仕事の種類のフォルダの中にそのまま並べます（大きいフォルダだけ割ります）")],
     },
     # 定期の記録の一部の回が案件・相手先のフォルダに入るとき（Codex 第 5 回 中 9）
@@ -523,6 +523,8 @@ class Composer:
         tree = self._finish_names(tree)
         tree = self._one_place_per_name(tree)
         tree = self._forced_split_after(tree)
+        if self.choices["grain"] == "fine":
+            tree = self._nest_groups(tree)
         tree = self._apply_rules(tree)
         self.used |= {self.forced_rule[k] for k in self.split_done if k in self.forced_rule}
         self._label_all(tree)
@@ -2095,6 +2097,39 @@ class Composer:
             if not self._split_big(paths, first=rnd == 0):
                 break
         return {fid: tuple(p) for fid, p in paths.items()}
+
+    def _nest_groups(self, paths: dict[int, Path]) -> dict[int, Path]:
+        """Keep distinct, named groups under the topic or case they belong to."""
+        parents: dict[Path, set[int]] = defaultdict(set)
+        for fid, path in paths.items():
+            if path and len(path) < 10 and path[0][0] not in ("personal", "system"):
+                parents[path].add(fid)
+
+        result = dict(paths)
+        for parent, direct in parents.items():
+            remaining = set(direct)
+            occupied = {M.fold(self._seg_text(x)) for x in parent}
+            for axis in ("series", "record", "template"):
+                groups: dict[str, list[int]] = defaultdict(list)
+                for fid in sorted(remaining):
+                    value = self.u.files[fid].values.get(axis, NONE)
+                    if value != NONE and (axis, value) not in parent:
+                        groups[value].append(fid)
+                for value, members in groups.items():
+                    label = _norm_label(self.u.label(axis, value))
+                    key = M.fold(label)
+                    if len(members) < 2 or len(members) == len(direct) or not key or key in occupied:
+                        continue
+                    node = (axis, value)
+                    if label in VAGUE_NAMES or M.nfkc(label) in M.GENERIC_FOLDER:
+                        continue
+                    self.labels[node] = label
+                    self.why[node] = f"同じ「{label}」に属するファイルをまとめました"
+                    occupied.add(key)
+                    remaining.difference_update(members)
+                    for fid in members:
+                        result[fid] = parent + (node,)
+        return result
 
     def _merge_same_names(self, paths: dict[int, list[tuple[str, str]]]) -> None:
         """同じ親の下で同じ名前になるフォルダ（別の部署の「月報」と「月報」など）は 1 つにする。

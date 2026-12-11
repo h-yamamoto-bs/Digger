@@ -414,6 +414,7 @@ export const JOB_KIND_LABEL: Record<string, string> = {
   plan_update_choices: "分け方を変えた整理案の作り直し",
   plan_propose: "整理案づくり",
   plan_create: "整理案づくり",
+  plan_zip: "ZIP保存",
 };
 
 export function basename(p: string): string {

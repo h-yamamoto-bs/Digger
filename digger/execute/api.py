@@ -86,6 +86,10 @@ def _run(ctx: Context, eid: int, progress: Any, request: dict | None = None) -> 
         p = conn.execute("SELECT * FROM plans WHERE id=?", (ex["plan_id"],)).fetchone()
         if p is None or p["status"] not in ("approved", "executed") or p["updated_at"] != opts.get("plan_updated_at"):
             raise ApiError("plan_changed", "事前確認の後に整理案が変わりました。事前確認からやり直してください")
+        from ..ledger import get_meta
+        from ..plan.output import REVISION
+        if opts.get("output_group_revision") != get_meta(conn, REVISION):
+            raise ApiError("plan_changed", "事前確認の後にまとまりの出力方法が変わりました。事前確認からやり直してください")
         from ..plan import store as plan_store
         plan_store.require_fresh(conn, p)    # 事前確認の後に読み取り・分析をやり直した（続きのときは問わない）
         if opts.get("blockers"):
@@ -808,7 +812,7 @@ def _preflight_quarantine(ctx: Context, params: dict, progress: Any) -> dict:
 def trash_dups_preview(ctx: Context, params: dict) -> dict:
     ctx.require()
     offset, limit = _page(params)
-    d = dups.preview(ctx.conn, ctx.root, offset, limit)
+    d = dups.preview(ctx.conn, ctx.root, offset, limit, _int(params, "group_id"))
     d["execution_blocked"] = bool(ctx.root_risks())
     return d
 

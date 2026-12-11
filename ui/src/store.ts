@@ -18,6 +18,8 @@ interface AppStore {
   unverifiedOpen: boolean;
   /** まとまり画面のタブ（帯から未分類・未解析へ飛ぶため） */
   groupsTab: string;
+  duplicateReviewGroup: number | null;
+  openDuplicateReview: (groupId: number) => void;
   setGroupsTab: (t: string) => void;
   setStage: (s: Stage) => void;
   setUnverifiedOpen: (v: boolean) => void;
@@ -42,11 +44,13 @@ export const useApp = create<AppStore>((set, get) => ({
   job: null,
   unverifiedOpen: false,
   groupsTab: "series",
+  duplicateReviewGroup: null,
+  openDuplicateReview: (duplicateReviewGroup) => set({ duplicateReviewGroup, stage: "execute" }),
   setGroupsTab: (groupsTab) => set({ groupsTab }),
-  setStage: (stage) => set({ stage }),
+  setStage: (stage) => set({ stage, duplicateReviewGroup: null }),
   setUnverifiedOpen: (v) => set({ unverifiedOpen: v }),
   bump: () => set((s) => ({ version: s.version + 1 })),
-  closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, surveyNotice: null, stage: "home" }),
+  closeSession: () => set({ session: null, inventory: null, groupSummary: null, refreshError: null, surveyNotice: null, duplicateReviewGroup: null, stage: "home" }),
 
   refresh: async (openedSession) => {
     const st = openedSession ?? await call<SessionState>("session_state");
@@ -116,7 +120,7 @@ export function jobErrorText(j: JobState): string {
 }
 
 /** 整理案を書き換える処理と同時に動かせないジョブ（整理の担当の _BLOCKING_JOBS と同じ）。 */
-export const PLAN_BLOCKING_JOBS = ["scan", "analyze", "execute", "undo", "quarantine", "trash_dups", "plan_update_choices", "plan_propose", "plan_create"];
+export const PLAN_BLOCKING_JOBS = ["scan", "analyze", "execute", "undo", "quarantine", "trash_dups", "plan_update_choices", "plan_propose", "plan_create", "plan_zip", "preflight"];
 
 /** 今のジョブが終わる（store の job が null になる）まで待つ。 */
 export function waitJobEnd(): Promise<void> {

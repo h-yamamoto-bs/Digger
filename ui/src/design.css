@@ -55,11 +55,22 @@ body { overflow: hidden; }
 .digger-chart-bar i { display: block; height: 100%; border-radius: inherit; background: #69d8bd; }
 .digger-section-list { display: grid; gap: 0; }
 .digger-section-list > * { border-block-start: 1px solid var(--colorNeutralStroke2); padding: 18px 0; min-width: 0; }
-.digger-explorer { display: grid; grid-template-columns: minmax(228px, .72fr) minmax(0, 1.6fr); border: 1px solid var(--colorNeutralStroke2); border-radius: 10px; overflow: hidden; }
+.digger-explorer { display: grid; grid-template-columns: clamp(216px, 27%, 340px) minmax(0, 1fr); border: 1px solid var(--colorNeutralStroke2); border-radius: 10px; overflow: hidden; }
 .digger-explorer > :last-child { min-width: 0; padding: 15px; }
 .digger-explorer-sidebar { border-inline-end: 1px solid var(--colorNeutralStroke2); background: var(--colorNeutralBackground1); padding: 10px 8px; min-width: 0; max-height: 560px; overflow: auto; }
 .digger-explorer-title { padding: 6px 9px 12px; color: var(--colorNeutralForeground2); font-size: 12px; font-weight: 650; }
-.digger-explorer-chevron { inline-size: 15px; flex: none; display: inline-flex; }
+.digger-explorer-chevron { inline-size: 19px; block-size: 25px; flex: none; display: inline-grid; place-items: center; }
+.digger-folder-tree { list-style: none; margin: 0; padding: 0; }
+.digger-folder-tree [role="treeitem"] { outline: none; }
+.digger-folder-row { display: flex; align-items: center; min-height: 27px; gap: 5px; padding-inline-end: 8px; cursor: pointer; border-radius: 4px; font-size: 13px; }
+.digger-folder-row:hover { background: var(--colorNeutralBackground1Hover); }
+.digger-folder-row[data-marked="true"] .digger-explorer-folder-name { font-weight: 650; }
+.digger-folder-tree [aria-selected="true"] > .digger-folder-row { background: var(--colorBrandBackground2); box-shadow: inset 2px 0 var(--colorCompoundBrandStroke); }
+.digger-folder-tree [role="treeitem"]:focus-visible > .digger-folder-row { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
+.digger-folder-count { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--colorNeutralForeground3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.digger-folder-count svg { color: var(--colorPaletteDarkOrangeForeground1); }
+.digger-folder-tree-status:empty { display: none; }
+.digger-file-list-contents { display: contents; }
 .digger-explorer-folder { flex: none; color: #ecc281; }
 .digger-explorer-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .digger-explorer-file-detail { border: 0; margin: 0; min-width: 0; padding: 0; }
@@ -92,7 +103,7 @@ body { overflow: hidden; }
   overflow: hidden;
 }
 .digger-explorer.digger-explorer-fullscreen {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: clamp(216px, 27%, 380px) minmax(0, 1fr);
   min-height: 0;
   border: 0;
   border-radius: 0;
@@ -118,14 +129,12 @@ body { overflow: hidden; }
   .digger-nav-tab { min-width: 32px !important; justify-content: center; }
   .digger-nav-label { display: none; }
   .digger-home { padding-inline: 20px; }
-  .digger-explorer { grid-template-columns: 1fr; }
-  .digger-explorer-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--colorNeutralStroke2); }
+  .digger-explorer, .digger-explorer.digger-explorer-fullscreen { grid-template-columns: 1fr; }
+  .digger-explorer-sidebar, .digger-explorer-fullscreen .digger-explorer-sidebar { max-height: 240px; border-inline-end: 0; border-block-end: 1px solid var(--colorNeutralStroke2); }
 }
 .digger-confidence { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .digger-confidence strong { font-weight: 650; color: #a1ecd9; }
 .digger-confidence small { color: var(--colorNeutralForeground3); }
-.digger-explorer [role="treeitem"]:focus { outline: none; }
-.digger-explorer [role="treeitem"]:focus-visible > div { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
 .digger-explorer-file { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .digger-explorer-file > svg { flex: none; color: var(--colorNeutralForeground3); }
 

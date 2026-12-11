@@ -23,10 +23,14 @@ from .preflight import OpWriter, abs_in, check_root, discard_planned, src_state
 MODES = ("trash", "purge")
 
 
-def _groups(conn: sqlite3.Connection, root: str) -> list[dict[str, Any]]:
+def _groups(conn: sqlite3.Connection, group_id: int | None = None) -> list[dict[str, Any]]:
     gen = current_generation(conn)
     out = []
-    for g in conn.execute("SELECT id, gkey, user_name, auto_name, status FROM groups WHERE kind='dup' ORDER BY id"):
+    query = "SELECT id, gkey, user_name, auto_name, status FROM groups WHERE kind='dup'"
+    args = () if group_id is None else (group_id,)
+    if group_id is not None:
+        query += " AND id=?"
+    for g in conn.execute(query + " ORDER BY id", args):
         mem = conn.execute("""SELECT f.id, f.rel_path, f.size, f.mtime_ns, f.sha256, f.hash_state, f.noise, f.reason,
                                      f.file_key, m.role FROM group_members m JOIN files f ON f.id=m.file_id
                               WHERE m.group_id=? AND f.seen_gen=?""", (g["id"], gen)).fetchall()
@@ -43,8 +47,9 @@ def _groups(conn: sqlite3.Connection, root: str) -> list[dict[str, Any]]:
     return out
 
 
-def preview(conn: sqlite3.Connection, root: str, offset: int, limit: int) -> dict[str, Any]:
-    gs = _groups(conn, root)
+def preview(conn: sqlite3.Connection, root: str, offset: int, limit: int,
+            group_id: int | None = None) -> dict[str, Any]:
+    gs = _groups(conn, group_id)
     ok, why = fsops.trash_support(root)
     n = sum(len(g["copies"]) for g in gs)
     b = sum(int(c["size"] or 0) for g in gs for c in g["copies"])
@@ -73,7 +78,7 @@ def plan(conn: sqlite3.Connection, root: str, mode: str, verify: bool, file_ids:
             raise ApiError("trash_unavailable", why + "。隔離か、エクスプローラーでの削除を使ってください")
     w = OpWriter()
     op = "trash" if mode == "trash" else "delete"
-    groups = _groups(conn, root)
+    groups = _groups(conn)
     chosen: set[int] | None = None
     if file_ids is not None:
         chosen = set(file_ids)

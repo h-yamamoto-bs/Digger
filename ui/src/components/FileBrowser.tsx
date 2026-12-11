@@ -1,8 +1,4 @@
 import {
-  Breadcrumb,
-  BreadcrumbButton,
-  BreadcrumbDivider,
-  BreadcrumbItem,
   Button,
   Dropdown,
   Input,
@@ -13,14 +9,15 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
-import { DismissRegular, FolderRegular, SearchRegular } from "@fluentui/react-icons";
-import { Fragment, useEffect, useState } from "react";
-import { call } from "../api/client";
+import { DismissRegular, SearchRegular } from "@fluentui/react-icons";
+import { useEffect, useState } from "react";
+import { call, userMessage } from "../api/client";
 import type { FileItem, Paged } from "../api/types";
 import { bytes, day, n, unanalyzedLabel } from "../lib/format";
 import { useApp } from "../store";
 import { useCommon } from "./common";
 import { FilePanel } from "./FilePanel";
+import { FolderTree } from "./FolderTree";
 import { usePaged } from "./usePaged";
 import { VirtualTable } from "./VirtualTable";
 
@@ -95,8 +92,8 @@ export function FileBrowser({ filter, onClearFilter }: { filter: FileFilter; onC
   const [qApplied, setQApplied] = useState("");
   const [sort, setSort] = useState("rel_path");
   const [selected, setSelected] = useState<number | null>(null);
-  const [folder, setFolder] = useState<{ id: number | null; path: { id: number; name: string }[] }>({ id: null, path: [] });
-  const [folders, setFolders] = useState<{ folder: FolderRow; children: FolderRow[]; total: number } | null>(null);
+  const [folder, setFolder] = useState<FolderRow | null>(null);
+  const [root, setRoot] = useState<FolderRow | null>(null);
   const [folderErr, setFolderErr] = useState<string | null>(null);
   const filterJson = JSON.stringify(filter);
 
@@ -116,11 +113,12 @@ export function FileBrowser({ filter, onClearFilter }: { filter: FileFilter; onC
   if (qApplied) effective.q = qApplied;
   if (tab === "folders") {
     Object.keys(effective).forEach((k) => delete (effective as Record<string, unknown>)[k]);
-    if (folder.id !== null) effective.folder_id = folder.id;
+    if (folder) effective.folder_id = folder.id;
   }
   const filterKey = JSON.stringify(effective);
   const list = usePaged<FileItem>(
     (offset, limit) => {
+      if (tab === "folders" && !folder) return Promise.resolve({ items: [], total: 0 });
       const { label: _label, ...f } = effective;
       void _label;
       return call<Paged<FileItem>>("file_list", { offset, limit, sort, order: sort === "size" || sort === "mtime" ? "desc" : "asc", filter: f });
@@ -134,26 +132,25 @@ export function FileBrowser({ filter, onClearFilter }: { filter: FileFilter; onC
 
   useEffect(() => {
     if (tab !== "folders") return;
+    let active = true;
     setFolderErr(null);
-    call<{ folder: FolderRow; children: FolderRow[]; total: number }>("folder_tree", {
-      ...(folder.id !== null ? { parent: folder.id } : {}),
-      limit: 1000,
-    })
+    call<{ folder: FolderRow | null; total: number }>("folder_tree", { limit: 1 })
       .then((r) => {
-        setFolders(r);
-        if (folder.id === null) setFolder({ id: r.folder.id, path: [{ id: r.folder.id, name: "（調べているフォルダ）" }] });
+        if (!active) return;
+        const nextRoot = r.folder ? { ...r.folder, child_count: r.total, name: r.folder.name || "調査対象" } : null;
+        setRoot(nextRoot);
+        setFolder((current) => nextRoot && current?.rel_path ? current : nextRoot);
       })
-      .catch((e) => setFolderErr(String(e?.message ?? e)));
-  }, [tab, folder.id]);
+      .catch((e) => { if (active) setFolderErr(userMessage(e)); });
+    return () => { active = false; };
+  }, [tab, version]);
 
   const parts: string[] = [];
   if (filter.label) parts.push(filter.label);
   if (qApplied) parts.push(`言葉「${qApplied}」`);
   const emptyText =
     tab === "folders"
-      ? folders && folders.children.length > 0
-        ? "このフォルダのすぐ下にファイルはありません。上のフォルダを選んでください。"
-        : "このフォルダにファイルはありません。"
+      ? "このフォルダの直下にファイルはありません。"
       : parts.length
         ? `「${parts.join("」と「")}」に当てはまるファイルはありません。絞り込みを外すと、ほかのファイルも出ます。`
         : "ファイルはありません。";
@@ -216,97 +213,84 @@ export function FileBrowser({ filter, onClearFilter }: { filter: FileFilter; onC
           )}
         </div>
       )}
-      {tab === "folders" && (
-        <div className={s.col}>
-          <Breadcrumb aria-label="いまのフォルダ" size="small">
-            {folder.path.map((p, i) => (
-              <Fragment key={p.id}>
-                <BreadcrumbItem>
-                  <BreadcrumbButton
-                    current={i === folder.path.length - 1}
-                    onClick={() => setFolder({ id: p.id, path: folder.path.slice(0, i + 1) })}
-                  >
-                    {p.name}
-                  </BreadcrumbButton>
-                </BreadcrumbItem>
-                {i < folder.path.length - 1 && <BreadcrumbDivider />}
-              </Fragment>
-            ))}
-          </Breadcrumb>
-          {folderErr && <Text className={s.danger}>{folderErr}</Text>}
-          {folders && folders.children.length > 0 && (
-            <div className={s.row} role="list" aria-label="中のフォルダ">
-              {folders.children.map((c) => (
-                <Button
-                  key={c.id}
-                  role="listitem"
-                  size="small"
-                  icon={<FolderRegular />}
-                  onClick={() => setFolder({ id: c.id, path: [...folder.path, { id: c.id, name: c.name }] })}
-                >
-                  {c.name}（{n(c.desc_files)} 件）
-                </Button>
-              ))}
-              {folders.total > folders.children.length && <Text size={200}>ほか {n(folders.total - folders.children.length)} 個</Text>}
-            </div>
+      <div className={tab === "folders" ? "digger-explorer" : st.split}>
+        {tab === "folders" && (
+          <aside className="digger-explorer-sidebar" aria-label="調査対象のフォルダ">
+            <div className="digger-explorer-title">調査対象のフォルダ</div>
+            {folderErr && <Text className={s.danger}>{folderErr}</Text>}
+            {root && (
+              <FolderTree
+                key={root.id}
+                label="調査対象のフォルダ"
+                version={version}
+                root={root}
+                selectedId={folder?.id ?? null}
+                onSelect={setFolder}
+                loadChildren={async (parent, offset, limit) => {
+                  const r = await call<{ children: FolderRow[]; total: number }>("folder_tree", { parent, offset, limit });
+                  return { items: r.children, total: r.total };
+                }}
+                details={(node) => <span className="digger-folder-count" title={`${n(node.desc_files)} 件`}>{n(node.desc_files)}</span>}
+              />
+            )}
+          </aside>
+        )}
+        <div className={tab === "folders" ? s.col : "digger-file-list-contents"}>
+          {tab === "folders" && folder && (
+            <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>{folder.rel_path || folder.name}</Text>
           )}
-          <Text size={200} className={s.muted}>
-            下の一覧は、いま選んでいるフォルダのすぐ下にあるファイルです。中のフォルダは上のボタンで開きます。
-          </Text>
-        </div>
-      )}
-      <div className={st.split}>
-        <VirtualTable
-          ariaLabel="ファイルの一覧"
-          list={list}
-          getKey={(f) => f.id}
-          activeKey={selected}
-          rowHeight={44}
-          height={460}
-          emptyText={emptyText}
-          onOpen={(f) => setSelected(f.id)}
-          footer={list.total !== null ? `${n(list.total)} 件${parts.length && tab === "list" ? `（絞り込み：${parts.join("・")}）` : ""}` : undefined}
-          columns={[
-            {
-              key: "p",
-              header: "ファイル名／入っているフォルダ",
-              width: "minmax(0, 1fr)",
-              render: (f) => <NameAndFolder name={f.name} relPath={f.rel_path} note={f.match === "text" ? "（本文・題名に一致）" : undefined} />,
-            },
-            {
-              key: "st",
-              header: "気になる点",
-              width: "150px",
-              // 見切れないよう短い札にし、詳しい理由は札にかざすと出る（詳細の欄にも出る。N20）
-              render: (f) => {
-                const [tag, why] = f.noise
-                  ? f.noise === "system"
-                    ? ["プログラム", "プログラムや設定のファイル（整理しません）"]
-                    : ["一時ファイル", "一時ファイル・自動生成のファイル（整理しません）"]
-                  : f.unanalyzed_reason
-                    ? ["読めない", `中身を読めない：${unanalyzedLabel(f.unanalyzed_reason)}`]
-                    : f.dup_group_id
-                      ? ["同じ中身あり", "中身がまったく同じファイルがほかにもあります"]
-                      : ["", ""];
-                return tag ? (
-                  <span title={why} aria-label={why}>
-                    {tag}
-                  </span>
-                ) : (
-                  ""
-                );
+          <VirtualTable
+            ariaLabel="ファイルの一覧"
+            list={list}
+            getKey={(f) => f.id}
+            activeKey={selected}
+            rowHeight={44}
+            height={460}
+            emptyText={emptyText}
+            onOpen={(f) => setSelected(f.id)}
+            footer={list.total !== null ? `${n(list.total)} 件${parts.length && tab === "list" ? `（絞り込み：${parts.join("・")}）` : ""}` : undefined}
+            columns={[
+              {
+                key: "p",
+                header: "ファイル名／入っているフォルダ",
+                width: "minmax(0, 1fr)",
+                render: (f) => <NameAndFolder name={f.name} relPath={f.rel_path} note={f.match === "text" ? "（本文・題名に一致）" : undefined} />,
               },
-            },
-            { key: "s", header: "大きさ", width: "84px", align: "end", render: (f) => bytes(f.size) },
-            { key: "m", header: "更新日", width: "90px", align: "end", render: (f) => day(f.mtime) },
-          ]}
-        />
-        <div className={st.side} aria-label="ファイルの詳細">
-          {selected ? (
-            <FilePanel fileId={selected} />
-          ) : (
-            <Text className={s.muted}>一覧の行を選ぶ（クリックか Enter）と、ここに詳細と本文の冒頭を出します。</Text>
-          )}
+              {
+                key: "st",
+                header: "気になる点",
+                width: "150px",
+                // 見切れないよう短い札にし、詳しい理由は札にかざすと出る（詳細の欄にも出る。N20）
+                render: (f) => {
+                  const [tag, why] = f.noise
+                    ? f.noise === "system"
+                      ? ["プログラム", "プログラムや設定のファイル（整理しません）"]
+                      : ["一時ファイル", "一時ファイル・自動生成のファイル（整理しません）"]
+                    : f.unanalyzed_reason
+                      ? ["読めない", `中身を読めない：${unanalyzedLabel(f.unanalyzed_reason)}`]
+                      : f.dup_group_id
+                        ? ["同じ中身あり", "中身がまったく同じファイルがほかにもあります"]
+                        : ["", ""];
+                  return tag ? (
+                    <span title={why} aria-label={why}>
+                      {tag}
+                    </span>
+                  ) : (
+                    ""
+                  );
+                },
+              },
+              { key: "s", header: "大きさ", width: "84px", align: "end", render: (f) => bytes(f.size) },
+              { key: "m", header: "更新日", width: "90px", align: "end", render: (f) => day(f.mtime) },
+            ]}
+          />
+          <div className={st.side} aria-label="ファイルの詳細">
+            {selected ? (
+              <FilePanel fileId={selected} />
+            ) : (
+              <Text className={s.muted}>一覧の行を選ぶ（クリックか Enter）と、ここに詳細と本文の冒頭を出します。</Text>
+            )}
+          </div>
         </div>
       </div>
     </div>

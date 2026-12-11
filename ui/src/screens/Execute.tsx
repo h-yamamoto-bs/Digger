@@ -2267,6 +2267,7 @@ const REASON_TEXT: Record<string, string> = {
   removed_rep_unverified:
     "写しは既にありませんが、残す 1 件の中身を確かめられませんでした（残す 1 件を開いて確かめてください）",
   trash_unavailable: "この場所ではごみ箱が使えないため送りませんでした",
+  older_version: "「最新版のみ」の選択により出力対象から外した版",
   excluded_by_user:
     "あなたが整理から外したため、元の場所から動かしませんでした",
     published_content_changed: "置いた後に整理先のファイルの中身が変わりました",
@@ -3887,8 +3888,10 @@ function cautionOf(p: string): string | null {
 function TrashDupsSection({
   blocked,
   onChanged,
+  groupId,
 }: {
   blocked: boolean;
+  groupId: number | null;
   onChanged: (id?: number) => void;
 }) {
   const s = useCommon();
@@ -3915,14 +3918,14 @@ function TrashDupsSection({
     );
   }, [version]);
   useEffect(() => {
-    call<TrashDupsPreview>("trash_dups_preview", { limit: 1000 }).then(
+    call<TrashDupsPreview>("trash_dups_preview", { limit: 1000, group_id: groupId ?? undefined }).then(
       (r) => {
         setPv(r);
-        setSel(new Set());
+        setSel(new Set(groupId == null ? [] : r.items.flatMap((g) => (g.copy_items ?? []).map((c) => c.file_id))));
       },
       (e) => setErr(userMessage(e)),
     );
-  }, [version]);
+  }, [version, groupId]);
   useEffect(() => setPf(null), [mode, sel]);
   if (err) return <ErrorBar text={err} />;
   if (!pv) return <Spinner size="tiny" />;
@@ -3936,7 +3939,7 @@ function TrashDupsSection({
       <Text>
         中身がまったく同じファイル <b>{n(pv.groups)} 組</b>のうち、残す 1
         件以外の写し <b>{n(pv.copies)} 件</b>（{bytes(pv.bytes)}
-        ）から、片付けるものを選べます。はじめは何も選んでいません。残す 1
+        ）から、片付けるものを選べます。{groupId == null ? "" : "まとまり画面で開いた組の写しを選択済みです。"}残す 1
         件は、いちばん浅い場所にあるもので、選べません。
       </Text>
       <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -4278,7 +4281,9 @@ export function ExecuteScreen() {
     interrupted: number[];
   } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState("organize");
+  const initialDupGroup = useApp((x) => x.duplicateReviewGroup);
+  const [groupId, setGroupId] = useState(initialDupGroup);
+  const [tab, setTab] = useState(initialDupGroup == null ? "organize" : "dups");
   const [open, setOpen] = useState<number | null>(null);
   const load = useCallback(() => {
     call<{ items: ExecBrief[]; interrupted: number[] }>("execution_list")
@@ -4347,7 +4352,12 @@ export function ExecuteScreen() {
           <QuarantineSection blocked={blocked} onChanged={changed} />
         )}
         {tab === "dups" && (
-          <TrashDupsSection blocked={blocked} onChanged={changed} />
+          <>
+            {groupId != null && (
+              <div><Button size="small" onClick={() => setGroupId(null)}>すべての重複を表示</Button></div>
+            )}
+            <TrashDupsSection key={groupId ?? "all"} groupId={groupId} blocked={blocked} onChanged={changed} />
+          </>
         )}
         {tab === "history" && (
           <ListState

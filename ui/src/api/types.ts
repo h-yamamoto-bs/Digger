@@ -243,6 +243,7 @@ export interface GroupDetail extends GroupItem {
   member_total: number;
   overrides: OverrideItem[];
   allowed_actions: string[];
+  output_review?: { mode: "all" | "one" | "latest" | null; latest_file_id: number | null } | null;
 }
 
 export interface KindSummary {

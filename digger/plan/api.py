@@ -11,13 +11,13 @@ from ..context import Context
 from ..errors import ApiError
 from ..export import copilot_kit
 from ..ledger import loads
-from . import compose, facets, materials, preview, propose, questions, review, store
+from . import archive, compose, facets, materials, output, preview, propose, questions, review, store
 
 log = logs.get("plan")
 
 # 整理案を書き換える処理と同時に動かしてはいけないジョブ（台帳の群やファイルが変わる・実行が整理案を読む）
 _BLOCKING_JOBS = ("scan", "analyze", "execute", "undo", "quarantine", "trash_dups", "plan_update_choices",
-                  "plan_propose", "plan_create")
+                  "plan_propose", "plan_create", "plan_zip", "preflight")
 
 # この件数を超える調査では、整理案を作る（plan_propose・plan_create）・分け方の質問の下調べ・答えの変更による
 # 作り直しをジョブで動かす（API の中で長く計算してほかの API を待たせない）。API で呼ぶと use_job を返す。
@@ -421,6 +421,33 @@ def plan_file(ctx: Context, params: dict) -> dict:
     return preview.plan_file(ctx.conn, _plan_id(params), int(_int(params, "file_id", required=True) or 0))
 
 
+# ------------------------------------------------------------------ 出力
+def plan_output_summary(ctx: Context, params: dict) -> dict:
+    ctx.require()
+    p = store.get_plan(ctx.conn, _plan_id(params))
+    selected, reasons, total = output.zip_selection(ctx.conn, p, _int(params, "node_id"))
+    return {"included": len(selected), "excluded": total - len(selected), "total": total, "reasons": reasons}
+
+
+@_writes
+def plan_output_set_file(ctx: Context, params: dict) -> dict:
+    from ..execute.preflight import discard_planned
+    p = store.get_plan(ctx.conn, _plan_id(params))
+    store.require_fresh(ctx.conn, p)
+    if not isinstance(params.get("include"), bool):
+        raise ApiError("bad_params", "include は true か false で指定してください")
+    output.set_file(ctx.conn, p, _int(params, "file_id", required=True), params["include"])
+    discard_planned(ctx.conn, p["id"], "organize")
+    return {}
+
+
+def job_plan_zip(ctx: Context, params: dict, progress: Any) -> dict:
+    p = store.get_plan(ctx.conn, _plan_id(params))
+    node_id = _int(params, "node_id", required=True)
+    assert node_id is not None
+    return archive.write(ctx.conn, ctx.root, p, node_id, _str(params, "directory"), progress)
+
+
 # ------------------------------------------------------------------ 命名
 @_writes
 def naming_export(ctx: Context, params: dict) -> dict:
@@ -464,10 +491,11 @@ METHODS: dict[str, Callable] = {
     "plan_approve_level": plan_approve_level, "plan_skip_rest": plan_skip_rest, "plan_reproposal": plan_reproposal,
     "plan_move_file": plan_move_file, "plan_move_files": plan_move_files, "plan_tree": plan_tree, "plan_node_files": plan_node_files,
     "plan_unplaced": plan_unplaced, "plan_file": plan_file,
+    "plan_output_summary": plan_output_summary, "plan_output_set_file": plan_output_set_file,
     "plan_questions": plan_questions, "plan_update_choices": plan_update_choices,
     "plan_rule_delete": plan_rule_delete, "plan_check_files": plan_check_files,
     "naming_export": naming_export, "naming_import": naming_import,
 }
 JOBS: dict[str, Callable] = {"plan_questions": job_plan_questions, "plan_update_choices": job_plan_update_choices,
-                             "plan_propose": job_plan_propose, "plan_create": job_plan_create}
+                             "plan_propose": job_plan_propose, "plan_create": job_plan_create, "plan_zip": job_plan_zip}
 SESSION_STATE = _session_state
