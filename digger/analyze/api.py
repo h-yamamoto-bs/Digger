@@ -16,6 +16,7 @@ from ..context import Context
 from ..errors import ApiError
 from ..export import pred_csv
 from ..ledger import current_generation, dumps, get_meta, loads, ns_to_iso
+from ..plan import output
 from . import overrides, pipeline
 from .common import STRENGTH_LABEL
 
@@ -228,11 +229,23 @@ def group_detail(ctx: Context, params: dict) -> dict:
     ovs = [o for o in overrides.listing(c) if o["kind"] == g["kind"] and
            (o["gkey"] == g["gkey"] or (o["payload"] or {}).get("from") == g["gkey"])]
     out = _group_brief(c, g)
+    if offset == 0:
+        out["output_review"] = output.group_review(c, g)
     out.update({"evidence": loads(g["evidence_json"]), "members": members, "member_total": total,
                 "offset": offset, "limit": limit, "overrides": ovs,
                 "allowed_actions": list(overrides.DUP_ACTIONS) if g["kind"] == "dup" else
                 (["adopt", "reject"] + list(overrides.ACTIONS) if g["status"] == "candidate" else list(overrides.ACTIONS))})
     return out
+
+
+def group_output_set(ctx: Context, params: dict) -> dict:
+    ctx.require()
+    if ctx.jobs.running() is not None:
+        raise ApiError("job_running", "実行中の処理が終わってから出力方法を変更してください")
+    c = ctx.conn
+    gid = _int(params, "group_id", required=True)
+    with c:
+        return output.set_group(c, _group_row(c, gid), _str(params, "mode", required=True))
 
 
 # ------------------------------------------------------------------ 修正
@@ -535,7 +548,7 @@ def _session_state(ctx: Context) -> dict:
 
 METHODS = {
     "result_summary": result_summary, "group_summary": group_summary, "group_list": group_list, "group_detail": group_detail,
-    "group_edit": group_edit, "group_create": group_create, "override_list": override_list, "override_undo": override_undo,
+    "group_output_set": group_output_set, "group_edit": group_edit, "group_create": group_create, "override_list": override_list, "override_undo": override_undo,
     "rules_get": rules_get, "rules_set": rules_set, "analysis_diff": analysis_diff,
     "analysis_runs": analysis_runs, "export_pred": export_pred,
 }

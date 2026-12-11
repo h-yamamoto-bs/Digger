@@ -91,6 +91,8 @@ function GroupPanel({ groupId, onChanged }: { groupId: number; onChanged: () => 
   const [dismiss, setDismiss] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [sameName, setSameName] = useState<number>(0);
+  const job = useApp((x) => x.job);
+  const openDuplicateReview = useApp((x) => x.openDuplicateReview);
   const act = useAction();
 
   const loadHead = () =>
@@ -254,6 +256,49 @@ function GroupPanel({ groupId, onChanged }: { groupId: number; onChanged: () => 
         </Text>
       )}
       {isDup && <Text size={200} className={s.muted}>中身がまったく同じことは事実なので、外す・移す・まとめるはできません（名前を変えることと、確かめたと記すことだけ）。</Text>}
+      {g.output_review && (
+        <div className={s.col}>
+          <Text weight="semibold">このまとまりの出力</Text>
+          <div className={s.row}>
+            {([
+              ["all", "全部残す"],
+              isDup ? ["one", "代表の1件のみ出力"] : ["latest", "最新版のみ出力"],
+              ["default", "既定に戻す"],
+            ] as const).map(([mode, label]) => (
+              <Button
+                key={mode}
+                size="small"
+                appearance={(g.output_review?.mode ?? "default") === mode ? "primary" : "secondary"}
+                aria-pressed={(g.output_review?.mode ?? "default") === mode}
+                disabled={act.busy || !!job || (mode === "latest" && g.output_review?.latest_file_id == null)}
+                onClick={async () => {
+                  const review = await act.run(() =>
+                    call<NonNullable<GroupDetail["output_review"]>>("group_output_set", { group_id: groupId, mode }),
+                  );
+                  if (review) setG((current) => current ? { ...current, output_review: review } : current);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {g.output_review.mode === null && (
+            <Text size={200} className={s.muted}>
+              {isDup ? "未設定。ZIPは代表の1件を出力し、複製・移動は実行画面の設定に従います。" : "未設定。すべての版を出力します。"}
+            </Text>
+          )}
+          {!isDup && g.output_review.latest_file_id == null && (
+            <Text size={200} className={s.muted}>最新版を一つに特定できません。</Text>
+          )}
+          {isDup && (
+            <div className={s.row}>
+              <Button size="small" disabled={!!job} onClick={() => openDuplicateReview(groupId)}>
+                この組の写しを削除するか確認
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {note && (
         <Text size={200} role="status" style={{ color: tokens.colorPaletteGreenForeground1 }}>
           {note}
@@ -533,7 +578,7 @@ function KindTab({ kind, onChanged }: { kind: string; onChanged: () => void }) {
         </div>
         <div>
           {sel ? (
-            <GroupPanel groupId={sel} onChanged={onChanged} />
+            <GroupPanel key={sel} groupId={sel} onChanged={onChanged} />
           ) : (
             <div className={s.card}>
               <Text className={s.muted}>まとまりを選択</Text>

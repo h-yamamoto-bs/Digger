@@ -15,7 +15,8 @@ from typing import Any
 
 from .. import defaults, paths, platform_fs
 from ..errors import ApiError
-from ..ledger import loads
+from ..ledger import get_meta, loads
+from ..plan import output
 from ..plan.facets import leave_code
 from ..plan.names import RESERVED_DEST_NAMES
 from .runner import insert_execution
@@ -311,6 +312,8 @@ def organize(conn: sqlite3.Connection, root: str, plan_id: int, mode: str, dest_
     # 中身が同じなら見せてよい相手も同じと見なす（写しだけを外しても、同じ中身の残す 1 件も一緒に外す）
     # 起点は、整理先に置くはずのもの（place・dup_copy）だけ。一覧・持ち主の集計と同じ計算（第 28 回 中5）
     together = exclusion_effect(exclusion_candidates(conn, plan_id), exclude)["same_content"]
+    explicit = output.file_exclusions(p)
+    duplicate_modes, old_ids, old_hashes = output.group_effects(conn)
     w = OpWriter()
     file_ops: list[tuple[str, str, str | None, str, str | None, dict[str, Any]]] = []
     known: dict[str, bool] = {}
@@ -336,7 +339,15 @@ def organize(conn: sqlite3.Connection, root: str, plan_id: int, mode: str, dest_
         if it["file_id"] in together:
             file_ops.append((op_kind, src, None, "skipped", "excluded_same_content", args))
             continue
-        if act == "dup_copy" and opts["dup_policy"] == "collect":
+        omitted = output.omit_reason(it, explicit, old_ids, old_hashes)
+        if omitted:
+            file_ops.append((op_kind, src, None, "skipped", omitted, args))
+            continue
+        decision = duplicate_modes.get(it["sha256"]) if act == "dup_copy" else None
+        if decision == "one":
+            file_ops.append((op_kind, src, None, "skipped", "dup_not_copied", args))
+            continue
+        if act == "dup_copy" and decision != "all" and opts["dup_policy"] == "collect":
             if mode == "copy":
                 file_ops.append((op_kind, src, None, "skipped", "dup_not_copied", args))
                 continue
@@ -409,6 +420,7 @@ def organize(conn: sqlite3.Connection, root: str, plan_id: int, mode: str, dest_
                "required_bytes": required, "free_bytes": free, "warnings": warnings, "blockers": blockers,
                "generation": conn.execute("SELECT value FROM meta WHERE key='scan_generation'").fetchone()[0],
                "long_path_count": len(long_paths), "exclude_file_ids": sorted(exclude),
+               "output_group_revision": get_meta(conn, output.REVISION),
                "exclude_not_in_plan": sorted(exclude - {int(it["file_id"]) for it in items})}
     eid = insert_execution(conn, plan_id, "organize", mode, dest, ex_opts)
     w.write(conn, eid)

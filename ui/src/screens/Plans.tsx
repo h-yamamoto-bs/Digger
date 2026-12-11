@@ -37,7 +37,6 @@ import {
   DeleteRegular,
   DocumentRegular,
   EditRegular,
-  FolderRegular,
   MoreHorizontalRegular,
   SkipForwardTabRegular,
   SplitVerticalRegular,
@@ -47,14 +46,15 @@ import {
 } from "@fluentui/react-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, call, userMessage } from "../api/client";
-import type { CheckFile, CheckPage, Paged, PlanBrief, PlanDetail, PlanFile, PlanItem, PlanLevel, PlanNode, PlanQuestion, PlanQuestions, PlanRule } from "../api/types";
+import type { CheckFile, CheckPage, Paged, PlanBrief, PlanDetail, PlanFile, PlanItem, PlanNode, PlanQuestion, PlanQuestions, PlanRule } from "../api/types";
 import { ConfirmDialog, ErrorBar, InfoBar, ListState, useAction, useCommon } from "../components/common";
 import { NameAndFolder } from "../components/FileBrowser";
 import { FilePanel } from "../components/FilePanel";
+import { FolderTree } from "../components/FolderTree";
 import { usePaged } from "../components/usePaged";
 import { VirtualTable } from "../components/VirtualTable";
 import { JOB_KIND_LABEL, KIND_LABEL, NODE_STATUS_LABEL, levelName, depthOf, planShape, PLAN_RULE_LABEL, PLAN_STATUS_LABEL, bytes, dt, n, plain, rootPersonalText, unanalyzedLabel } from "../lib/format";
-import { PLAN_BLOCKING_JOBS, callOrJob, useApp } from "../store";
+import { PLAN_BLOCKING_JOBS, callOrJob, jobErrorText, useApp } from "../store";
 import { RenameDialog } from "./groupDialogs";
 import { AxesEditor, NamingKit, NodePicker, RejectDialog } from "./planParts";
 
@@ -613,15 +613,11 @@ function CheckList({ planId, level, lastLevel, plan, onChanged }: { planId: numb
 
 function LevelReview({ plan, onChanged }: { plan: PlanDetail; onChanged: (msg?: string) => void }) {
   const s = useCommon();
-  const st = useStyles();
-  const version = useApp((x) => x.version);
   const firstOpen = Math.max(
     1,
     plan.level_states.findIndex((l) => l.counts.pending > 0 || l.counts.rejected > 0) + 1 || depthOf(plan),
   );
   const [level, setLevel] = useState(firstOpen);
-  const [status, setStatus] = useState("any");
-  const [sort, setSort] = useState("tree");
   const [sel, setSel] = useState<PlanNode | null>(null);
   const [fix, setFix] = useState<string | null>(null);
   const [skipAsk, setSkipAsk] = useState(false);
@@ -635,35 +631,24 @@ function LevelReview({ plan, onChanged }: { plan: PlanDetail; onChanged: (msg?: 
   useEffect(() => {
     if (level > deepest) setLevel(deepest);
   }, [plan, level, deepest]);
-  const list = usePaged<PlanNode>(
-    (offset, limit) =>
-      call<PlanLevel>("plan_level", {
-        plan_id: plan.id,
-        level,
-        offset,
-        limit,
-        sort,
-        order: sort === "desc_files" ? "desc" : "asc",
-        status: status === "any" ? undefined : status,
-      }),
-    [plan.id, level, status, sort, version, plan.updated_at],
-  );
+  useEffect(() => setView("folders"), [level]);
+  const selectedId = sel?.id;
   useEffect(() => {
-    setSel(null);
-    setView("folders");
-  }, [plan.id, level]);
+    if (selectedId == null) return;
+    let active = true;
+    call<{ node: PlanNode }>("plan_tree", { plan_id: plan.id, node_id: selectedId, limit: 1 })
+      .then(({ node }) => { if (active) setSel(node); })
+      .catch((error) => {
+        if (active && error instanceof ApiError && error.code === "not_found") setSel(null);
+      });
+    return () => { active = false; };
+  }, [plan.id, plan.updated_at, selectedId]);
   useEffect(() => {
     setChecks(null);
     call<CheckPage>("plan_check_files", { plan_id: plan.id, level, last_level: deepest, limit: 1 })
       .then((r) => setChecks(r.total))
       .catch(() => setChecks(null));
   }, [plan.id, level, deepest, plan.updated_at]);
-  // 選んだ行の最新を反映
-  useEffect(() => {
-    if (!sel) return;
-    const cur = list.loaded().find((x) => x.id === sel.id);
-    if (cur && cur !== sel) setSel(cur);
-  });
   const ls = plan.level_states[level - 1];
   const deeperNodes = plan.level_states.slice(level).reduce((a, l) => a + l.counts.pending, 0);
   const seenKey = `${plan.id}:${level}:${plan.updated_at}`;
@@ -770,115 +755,37 @@ function LevelReview({ plan, onChanged }: { plan: PlanDetail; onChanged: (msg?: 
           要確認のファイル（{checks === null ? "…" : `${n(checks)} 件`}）
         </Tab>
       </TabList>
-      {view === "checks" ? (
-        <CheckList planId={plan.id} level={level} lastLevel={deepest} plan={plan} onChanged={(m) => onChanged(m)} />
-      ) : (
-        <div className={st.split}>
-          <div className={s.col}>
-            <div className={s.row}>
-              <Dropdown
-                size="small"
-                aria-label="状態で絞る"
-                value={{ any: "すべての状態", pending: "まだ見ていない", approved: "承認", rejected: "直す予定", skipped: "確認を省略" }[status]}
-                selectedOptions={[status]}
-                onOptionSelect={(_, d) => setStatus(String(d.optionValue))}
-              >
-                <Option value="any">すべての状態</Option>
-                <Option value="pending">まだ見ていない</Option>
-                <Option value="approved">承認</Option>
-                <Option value="rejected">直す予定</Option>
-                <Option value="skipped">確認を省略</Option>
-              </Dropdown>
-              <Dropdown
-                size="small"
-                aria-label="並べ方"
-                value={{ tree: "整理後の形の順", rel_path: "名前の順", desc_files: "ファイルの多い順", status: "状態の順" }[sort]}
-                selectedOptions={[sort]}
-                onOptionSelect={(_, d) => setSort(String(d.optionValue))}
-              >
-                <Option value="tree">整理後の形の順</Option>
-                <Option value="rel_path">名前の順</Option>
-                <Option value="desc_files">ファイルの多い順</Option>
-                <Option value="status">状態の順</Option>
-              </Dropdown>
-              <Text size={200} className={s.muted}>
-                上のフォルダが違うものも含め、この段のフォルダをすべて出しています。
-              </Text>
-            </div>
-            <VirtualTable
-              ariaLabel={`${levelName(level)}の一覧`}
-              list={list}
-              getKey={(x) => x.id}
-              activeKey={sel?.id ?? null}
-              rowHeight={48}
-              height={520}
-              emptyText="この条件のフォルダはありません。"
-              onOpen={(x) => setSel(x)}
-              columns={[
-                {
-                  key: "p",
-                  header: "整理後の場所と理由",
-                  width: "minmax(0, 1fr)",
-                  render: (x) => (
-                    <div className={st.two} title={`${x.rel_path}\n${plain(x.basis.text)}`}>
-                      <span className={st.strong}>
-                        {x.rel_path}
-                        {x.check_files_desc ? (
-                          <span style={{ color: tokens.colorPaletteDarkOrangeForeground1, fontWeight: 400 }}>（要確認 {n(x.check_files_desc)} 件）</span>
-                        ) : null}
-                      </span>
-                      <span className={st.sub}>
-                        {x.changed ? `【${x.changed.text}】` : ""}
-                        {plain(x.basis.text)}
-                      </span>
-                    </div>
-                  ),
-                },
-                {
-                  key: "d",
-                  header: "中のファイル（下のフォルダの分も含む）",
-                  wrapHeader: true,
-                  width: "120px",
-                  align: "end",
-                  render: (x) => (
-                    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", lineHeight: "16px" }}>
-                      <span>{n(x.desc_files)} 件</span>
-                      {x.over_cap && (
-                        <span style={{ color: tokens.colorPaletteDarkOrangeForeground1, fontSize: 12 }} title={x.over_cap_text ?? undefined}>
-                          じかに {n(x.direct_files)} 件・多い
-                        </span>
-                      )}
-                    </span>
-                  ),
-                },
-                { key: "s", header: "状態", width: "150px", render: (x) => <NodeStatus node={x} /> },
-              ]}
+      <div className="digger-explorer">
+        <aside className="digger-explorer-sidebar" aria-label="フォルダ構成">
+          <div className="digger-explorer-title">整理後のフォルダ</div>
+          <PlanFolderTree
+            plan={plan}
+            selectedId={sel?.id ?? null}
+            onSelect={(node) => {
+              setSel(node);
+              setView("folders");
+            }}
+            reviewLevel={level}
+          />
+        </aside>
+        <div>
+          {view === "checks" ? (
+            <CheckList planId={plan.id} level={level} lastLevel={deepest} plan={plan} onChanged={onChanged} />
+          ) : sel ? (
+            <NodeDetail
+              node={sel}
+              plan={plan}
+              editable={editable}
+              busy={act.busy}
+              onFix={setFix}
+              onUnreject={() => void unreject(sel)}
+              onChanged={onChanged}
             />
-            {deeperNodes > 0 && (
-              <Text size={200} className={s.muted}>
-                この下の段に、まだ見ていないフォルダが {n(deeperNodes)} 個あります。
-              </Text>
-            )}
-          </div>
-          <div>
-            {sel ? (
-              <NodeDetail
-                node={sel}
-                plan={plan}
-                editable={editable}
-                busy={act.busy}
-                onFix={(reason) => setFix(reason)}
-                onUnreject={() => void unreject(sel)}
-                onChanged={(m) => onChanged(m)}
-              />
-            ) : (
-              <div className={s.card}>
-                <Text className={s.muted}>左の一覧のフォルダを選ぶ（クリックか Enter）と、理由と中のファイルをここに出し、名前の変更やファイルの入れ替えができます。</Text>
-              </div>
-            )}
-          </div>
+          ) : (
+            <Text className={s.muted}>フォルダを選ぶと、分類の理由とファイルが表示されます。</Text>
+          )}
         </div>
-      )}
+      </div>
       <RejectDialog
         open={fix !== null}
         initialReason={fix ?? "unclear_name"}
@@ -939,124 +846,46 @@ function LevelReview({ plan, onChanged }: { plan: PlanDetail; onChanged: (msg?: 
 
 /* ------------------------------------------------------------------ 仮想プレビュー */
 
-function TreeLevel(props: {
-  planId: number;
-  parentId: number | null;
-  depth: number;
+function PlanFolderTree({ plan, selectedId, onSelect, reviewLevel }: {
+  plan: PlanBrief;
   selectedId: number | null;
-  focusedId: number | null;
-  onFocus: (id: number) => void;
-  onSelect: (n: PlanNode) => void;
-  expandedIds: ReadonlySet<number>;
-  onToggle: (id: number) => void;
-  version: string;
-  checks?: Map<number, number>;
+  onSelect: (node: PlanNode) => void;
+  reviewLevel?: number;
 }) {
-  const st = useStyles();
-  const [items, setItems] = useState<PlanNode[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    setItems(null);
-    setErr(null);
-    call<{ children: PlanNode[]; total: number }>("plan_tree", { plan_id: props.planId, node_id: props.parentId ?? undefined, limit: 1000 })
-      .then((r) => {
-        if (!current) return;
-        setItems(r.children);
-        setTotal(r.total);
-      })
-      .catch((e) => { if (current) setErr(userMessage(e)); });
-    return () => { current = false; };
-  }, [props.planId, props.parentId, props.version]);
-  if (err) return <Text style={{ color: tokens.colorPaletteRedForeground1, paddingLeft: props.depth * 16 }}>{err}</Text>;
-  if (!items) return <Spinner size="extra-tiny" style={{ paddingLeft: props.depth * 16 }} />;
   return (
-    <ul role={props.depth === 0 ? "tree" : "group"} aria-label={props.depth === 0 ? "整理後のフォルダ" : undefined} style={{ listStyle: "none", margin: 0, padding: 0 }}>
-      {items.map((x) => {
-        const hasKids = (x.child_count ?? 0) > 0;
-        const isOpen = props.expandedIds.has(x.id);
-        const toggle = () => props.onToggle(x.id);
-        return (
-          <li key={x.id} role="treeitem" aria-label={x.name}
-            aria-expanded={hasKids ? isOpen : undefined} aria-selected={props.selectedId === x.id}
-            tabIndex={props.focusedId === x.id || (props.focusedId === null && !props.depth && items[0].id === x.id) ? 0 : -1}
-            onFocus={(e) => { if (e.target === e.currentTarget) props.onFocus(x.id); }}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return;
-              const item = e.currentTarget;
-              const visible = Array.from(item.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
-              const index = visible.indexOf(item);
-              switch (e.key) {
-                case "ArrowDown": visible[index + 1]?.focus(); break;
-                case "ArrowUp": visible[index - 1]?.focus(); break;
-                case "Home": visible[0]?.focus(); break;
-                case "End": visible.at(-1)?.focus(); break;
-                case "ArrowRight":
-                  if (hasKids && !isOpen) toggle();
-                  else if (isOpen) item.querySelector<HTMLElement>('[role="treeitem"]')?.focus();
-                  break;
-                case "ArrowLeft":
-                  if (isOpen) toggle();
-                  else item.parentElement?.closest<HTMLElement>('[role="treeitem"]')?.focus();
-                  break;
-                case "Enter":
-                case " ": props.onSelect(x); break;
-                default: return;
-              }
-              e.preventDefault();
-            }}
-          >
-            <div className={`${st.treeBtn} ${props.selectedId === x.id ? st.treeSel : ""}`}
-              style={{ paddingLeft: 5 + props.depth * 16 }}
-              onClick={(e) => { e.currentTarget.parentElement?.focus(); props.onSelect(x); }}
-              onDoubleClick={hasKids ? toggle : undefined}>
-              <span aria-hidden className="digger-explorer-chevron" onClick={(e) => {
-                if (!hasKids) return;
-                e.stopPropagation();
-                e.currentTarget.closest<HTMLElement>('[role="treeitem"]')?.focus();
-                toggle();
-              }}>
-                {hasKids ? isOpen ? <ChevronDownRegular /> : <ChevronRightRegular /> : null}
-              </span>
-              <FolderRegular aria-hidden className="digger-explorer-folder" />
-              <span className="digger-explorer-folder-name" title={x.name}>{x.name}</span>
-              <span style={{ color: tokens.colorNeutralForeground3, fontSize: 12 }}>
-                {n(x.desc_files)} 件{x.status !== "approved" ? `・${NODE_STATUS_LABEL[x.status]}` : ""}
-              </span>
-              {(props.checks?.get(x.id) ?? 0) > 0 && (
-                <span
-                  title={`下のフォルダも含め、置き場所を確かめてほしいファイルが ${n(props.checks?.get(x.id) ?? 0)} 件あります`}
-                  style={{ color: tokens.colorPaletteDarkOrangeForeground1, fontSize: 12, whiteSpace: "nowrap" }}
-                >
-                  要確認 {n(props.checks?.get(x.id) ?? 0)}
-                </span>
-              )}
-            </div>
-            {hasKids && isOpen && (
-              <TreeLevel
-                planId={props.planId}
-                parentId={x.id}
-                depth={props.depth + 1}
-                selectedId={props.selectedId}
-                focusedId={props.focusedId}
-                onFocus={props.onFocus}
-                onSelect={props.onSelect}
-                expandedIds={props.expandedIds}
-                onToggle={props.onToggle}
-                version={props.version}
-                checks={props.checks}
-              />
-            )}
-          </li>
-        );
-      })}
-      {total > items.length && <li style={{ fontSize: 12, paddingLeft: props.depth * 16 }}>ほか {n(total - items.length)} 個</li>}
-    </ul>
+    <FolderTree
+      label="整理後のフォルダ"
+      version={plan.updated_at}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      loadChildren={async (parentId, offset, limit) => {
+        const r = await call<{ children: PlanNode[]; total: number }>("plan_tree", {
+          plan_id: plan.id, node_id: parentId ?? undefined, offset, limit,
+        });
+        return { items: r.children, total: r.total };
+      }}
+      mark={reviewLevel == null ? undefined : (node) => node.level === reviewLevel}
+      details={(node) => (
+        <span
+          className="digger-folder-count"
+          title={`${n(node.desc_files)} 件・${NODE_STATUS_LABEL[node.status]}${node.check_files_desc ? `・要確認 ${n(node.check_files_desc)} 件` : ""}`}
+        >
+          {node.check_files_desc ? <WarningRegular aria-label={`要確認 ${n(node.check_files_desc)} 件`} /> : null}
+          {n(node.desc_files)}
+        </span>
+      )}
+    />
   );
 }
 
 type PreviewSel = { kind: "node"; node: PlanNode } | { kind: "leave" } | { kind: "dup_copy" };
+
+interface PlanOutputSummary {
+  included: number;
+  excluded: number;
+  total: number;
+  reasons: Record<number, "excluded_by_user" | "older_version" | "duplicate">;
+}
 
 function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onChanged }: {
   plan: PlanBrief;
@@ -1072,31 +901,45 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
   const [file, setFile] = useState<number | null>(null);
   const [recursive, setRecursive] = useState(false);
   const ver = `${plan.updated_at}`;
-  const [checks, setChecks] = useState<Map<number, number>>(new Map());
+  const anyJob = useApp((x) => x.job);
+  const blocked = useApp((x) => x.session?.execution_blocked);
+  const outputAction = useAction();
+  const [summary, setSummary] = useState<PlanOutputSummary | null>(null);
+  const [outputError, setOutputError] = useState<string | null>(null);
+  const [outputVersion, setOutputVersion] = useState(0);
+  const [zipResult, setZipResult] = useState<{ path: string; files: number } | null>(null);
   useEffect(() => {
-    // 木の印（要確認の件数・下のフォルダの分を含む）。組み立て方の案は段 0 で全部、ほかは段ごとに読む
+    if (compact || plan.stale) return;
     let alive = true;
-    const levels = plan.style ? [0] : Array.from({ length: Math.max(1, plan.levels.length) }, (_, i) => i + 1);
-    const all = async (lv: number): Promise<{ items: PlanNode[] }> => {
-      const items: PlanNode[] = [];
-      for (let off = 0; off < 20000; off += 1000) {
-        const r = await call<Paged<PlanNode>>("plan_level", { plan_id: plan.id, level: lv, offset: off, limit: 1000 });
-        items.push(...r.items);
-        if (r.items.length === 0 || off + r.items.length >= r.total) break;
-      }
-      return { items };
-    };
-    Promise.all(levels.map((lv) => all(lv).catch(() => ({ items: [] as PlanNode[] }))))
-      .then((rs) => {
-        if (!alive) return;
-        const m = new Map<number, number>();
-        for (const r of rs) for (const x of r.items) if (x.check_files_desc) m.set(x.id, x.check_files_desc);
-        setChecks(m);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [plan.id, ver, plan.style, plan.levels.length]);
+    setOutputError(null);
+    call<PlanOutputSummary>("plan_output_summary", { plan_id: plan.id }).then(
+      (r) => { if (alive) setSummary(r); },
+      (e) => { if (alive) setOutputError(userMessage(e)); },
+    );
+    return () => { alive = false; };
+  }, [plan.id, plan.stale, ver, compact, outputVersion]);
+  const canEditOutput = !locked && !anyJob && !plan.stale && !outputAction.busy;
+  const canZip = canEditOutput && !blocked && !!summary?.included && (plan.status === "approved" || plan.status === "executed");
+
+  const setFileOutput = async (fileId: number, include: boolean) => {
+    const r = await outputAction.run(() => call("plan_output_set_file", { plan_id: plan.id, file_id: fileId, include }));
+    if (r) {
+      setOutputVersion((v) => v + 1);
+      onChanged?.("出力対象を更新しました。");
+    }
+  };
+
+  const saveZip = (nodeId: number) => void outputAction.run(async () => {
+    setZipResult(null);
+    const picker = await call<{ supported: boolean; path: string | null }>("pick_folder");
+    if (picker.supported && !picker.path) return;
+    const job = await useApp.getState().runJob("plan_zip", { plan_id: plan.id, node_id: nodeId, directory: picker.path });
+    if (job.state === "done") {
+      setZipResult(job.result as { path: string; files: number });
+    } else if (job.state !== "cancelled") {
+      throw new Error(jobErrorText(job) || "ZIPを保存できませんでした。");
+    }
+  });
   const files = usePaged<PlanItem>(
     (offset, limit) => {
       if (!sel) return Promise.resolve({ total: 0, items: [] });
@@ -1111,29 +954,13 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
     // 直下にファイルが無いフォルダは、下のフォルダの分を出す（空の一覧を見せない）
     setRecursive((x.direct_files ?? 0) === 0 && (x.child_count ?? 0) > 0);
   };
-  const [focused, setFocused] = useState<number | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
-  const toggle = (id: number) => setExpandedIds((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
   const tree = (
-    <div className={compact ? st.tree : "digger-explorer-sidebar"}>
-      {!compact && <div className="digger-explorer-title">フォルダ</div>}
-      <TreeLevel
-        planId={plan.id}
-        parentId={null}
-        depth={0}
+    <aside className={compact ? st.tree : "digger-explorer-sidebar"} aria-label="フォルダ構成">
+      {!compact && <div className="digger-explorer-title">整理後のフォルダ</div>}
+      <PlanFolderTree
+        plan={plan}
         selectedId={sel?.kind === "node" ? sel.node.id : null}
-        focusedId={focused}
-        onFocus={setFocused}
         onSelect={pick}
-        expandedIds={expandedIds}
-        onToggle={toggle}
-        version={ver}
-        checks={checks}
       />
       <div style={{ borderTop: `1px solid ${tokens.colorNeutralStroke3}`, marginTop: 6, paddingTop: 6 }}>
         <button type="button" className={`${st.treeBtn} ${sel?.kind === "dup_copy" ? st.treeSel : ""}`} onClick={() => setSel({ kind: "dup_copy" })}>
@@ -1143,19 +970,38 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
           <DocumentRegular aria-hidden /> 元の場所に残す {n(plan.items.leave)} 件
         </button>
       </div>
-    </div>
+    </aside>
   );
   if (compact) return tree;
   const explorer = (
     <div className={fullscreen ? "digger-explorer digger-explorer-fullscreen" : "digger-explorer"}>
       {tree}
       <div className={s.col}>
+        <div className={s.row}>
+          {summary && !plan.stale && (
+            <Text size={200} role="status">
+              ZIP出力対象 {n(summary.included)} / {n(summary.total)} 件
+              （{summary.total ? (100 * summary.included / summary.total).toFixed(1) : "0.0"}%）
+              ・対象外 {n(summary.excluded)} 件
+            </Text>
+          )}
+        </div>
+        {!plan.stale && plan.status !== "approved" && plan.status !== "executed" && (
+          <Text size={200} className={s.muted}>フォルダの確認が終わるとZIPを保存できます。</Text>
+        )}
+        <ErrorBar text={outputAction.error ?? outputError} title="出力" />
+        {zipResult && <InfoBar>ZIPを保存しました（{n(zipResult.files)} 件）。{zipResult.path}</InfoBar>}
         {sel ? (
           <>
             <div className={s.row}>
               <Text weight="semibold" style={{ wordBreak: "break-all" }}>
                 {sel.kind === "node" ? sel.node.rel_path : sel.kind === "leave" ? "元の場所に残すファイル" : "置かない写し"}
               </Text>
+              {sel.kind === "node" && (
+                <Button size="small" disabled={!canZip} icon={<ArrowExportRegular />} onClick={() => saveZip(sel.node.id)}>
+                  このフォルダをZIPで保存
+                </Button>
+              )}
               {sel.kind === "node" && (sel.node.child_count ?? 0) > 0 && (
                 <Checkbox checked={recursive} onChange={(_, d) => setRecursive(Boolean(d.checked))} label="下のフォルダの分も出す" />
               )}
@@ -1188,6 +1034,27 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
                       </div>
                     </div>
                   ),
+                },
+                {
+                  key: "output",
+                  header: "出力",
+                  width: "100px",
+                  render: (f) => {
+                    if (f.action === "leave" || f.node_id == null || !summary || plan.stale) return null;
+                    const reason = summary.reasons[f.file_id];
+                    if (reason === "older_version") return <Text size={200}>旧版のため対象外</Text>;
+                    if (reason === "duplicate") return <Text size={200}>ZIP対象外</Text>;
+                    return (
+                      <span onClick={(event) => event.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`${f.name} を出力する`}
+                          checked={reason !== "excluded_by_user"}
+                          disabled={!canEditOutput}
+                          onChange={(_, data) => void setFileOutput(f.file_id, data.checked === true)}
+                        />
+                      </span>
+                    );
+                  },
                 },
                 { key: "z", header: "大きさ", width: "72px", align: "end", render: (f) => bytes(f.size) },
               ]}
