@@ -118,7 +118,7 @@ def summary(conn: sqlite3.Connection) -> dict:
     folders = conn.execute("SELECT COUNT(*) FROM folders WHERE seen_gen=?", (gen,)).fetchone()[0]
     empty_folders = conn.execute(
         """SELECT COUNT(*) FROM folders d WHERE d.seen_gen=? AND d.state='verified' AND COALESCE(d.direct_files,0)=0
-           AND NOT EXISTS (SELECT 1 FROM folders c WHERE c.parent_id=d.id AND c.seen_gen=?)""",
+           AND d.id NOT IN (SELECT parent_id FROM folders WHERE seen_gen=? AND parent_id IS NOT NULL)""",
         (gen, gen)).fetchone()[0]
     folder_states = Counter(dict(conn.execute(
         "SELECT state, COUNT(*) FROM folders WHERE seen_gen=? GROUP BY state", (gen,)).fetchall()))

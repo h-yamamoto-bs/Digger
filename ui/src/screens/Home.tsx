@@ -16,9 +16,10 @@ import { DeleteRegular, FolderOpenRegular, FolderSearchRegular, OpenRegular, Sca
 import { useEffect, useState } from "react";
 import { call, userMessage } from "../api/client";
 import type { AppInfo, SessionItem, SessionState } from "../api/types";
-import { ConfirmDialog, ErrorBar, ListState, useAction, useCommon } from "../components/common";
+import { ConfirmDialog, ErrorBar, ListState, ResultLoading, useAction, useCommon } from "../components/common";
 import { bytes, dt, n, progressLabel } from "../lib/format";
-import { jobErrorText, useApp } from "../store";
+import { scanAndAnalyze } from "./Survey";
+import { useApp } from "../store";
 
 /** 貼り付けたフォルダの場所の前後の空白・引用符を取る（処理側でも同じことをする。画面に整えた形を見せるため）。 */
 export function cleanPathInput(v: string): string {
@@ -72,7 +73,6 @@ export function HomeScreen() {
   const refresh = useApp((x) => x.refresh);
   const setStage = useApp((x) => x.setStage);
   const closeSession = useApp((x) => x.closeSession);
-  const runJob = useApp((x) => x.runJob);
   const job = useApp((x) => x.job);
   const [items, setItems] = useState<SessionItem[] | null>(null);
   const [listErr, setListErr] = useState<string | null>(null);
@@ -102,27 +102,26 @@ export function HomeScreen() {
   const doCreate = async () => {
     const cleaned = cleanPathInput(root);
     setRoot(cleaned);
-    const r = await create.run(() => call<SessionState>("session_create", { root: cleaned }));
-    if (!r) return;
-    await refresh();
+    const session = await create.run(async () => {
+      const created = await call<SessionState>("session_create", { root: cleaned });
+      await refresh();
+      return created;
+    });
+    if (!session) return;
+    useApp.setState({ surveyNotice: null });
     setStage("survey");
-    // 読み取りと続けてのまとまりの分析。結果は調査の画面に出る
-    void (async () => {
-      try {
-        const j = await runJob("scan", {});
-        if (j.state === "done") await runJob("analyze", {});
-        else if (j.state === "failed") create.setError(jobErrorText(j));
-      } catch {
-        /* 調査の画面で続きから始められる */
-      }
-    })();
+    const notice = await scanAndAnalyze({}).catch(userMessage);
+    if (useApp.getState().session?.session_id === session.session_id) {
+      useApp.setState({ surveyNotice: notice });
+    }
   };
   const doOpen = async (id: string) => {
-    const r = await open.run(() => call<SessionState>("session_open", { id }));
-    if (r) {
+    await open.run(async () => {
+      await call<SessionState>("session_open", { id });
       await refresh();
+      useApp.setState({ surveyNotice: null });
       setStage("survey");
-    }
+    });
   };
   const doPick = async () => {
     const r = await pick.run(() => call<{ supported: boolean; path: string | null }>("pick_folder"));
@@ -139,6 +138,7 @@ export function HomeScreen() {
     }
   };
 
+  if (create.busy || open.busy) return <ResultLoading />;
   return (
     <div className="digger-home">
       <section className="digger-home-hero">

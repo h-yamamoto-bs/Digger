@@ -622,7 +622,8 @@ class SeriesDetector:
                 gkey = f"{gkey}#{rep_key}"
             used.add(gkey)
             rels = {i: self._best_rel(i, c) for i in c}
-            mev = {i: self._member_evidence(i, rels[i][0], rels[i][1], order.index(i) + 1) for i in c}
+            mev = {i: self._member_evidence(i, rels[i][0], rels[i][1], rank)
+                   for rank, i in enumerate(order, start=1)}
             # いちばん新しいもの（版・日付の順の最後）に印（Q15）。定期の記録には付けない（古い回を消してよい関係ではない）
             last = order[-1]
             if kind == "series" and isinstance(mev.get(last), dict):

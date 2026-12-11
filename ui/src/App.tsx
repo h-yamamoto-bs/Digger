@@ -27,7 +27,7 @@ import {
 } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
 import { call, ready, userMessage } from "./api/client";
-import { ErrorBar } from "./components/common";
+import { ErrorBar, ResultLoading } from "./components/common";
 import { JobBar } from "./components/JobBar";
 import { UnverifiedDialog } from "./components/UnverifiedDialog";
 import { n } from "./lib/format";
@@ -305,6 +305,8 @@ export function App() {
   const job = useApp((x) => x.job);
   const refresh = useApp((x) => x.refresh);
   const resumeJob = useApp((x) => x.resumeJob);
+  const refreshError = useApp((x) => x.refreshError);
+  const loadingResults = Boolean(job && job.state !== "running");
   const [helpOpen, setHelpOpen] = useState(false);
   const helpButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -362,10 +364,18 @@ export function App() {
       ) : (
         <div className={`${s.app} digger-shell${helpOpen ? " digger-shell-help" : ""}`}>
           <Header helpOpen={helpOpen} toggleHelp={() => helpOpen ? closeHelp() : setHelpOpen(true)} helpButton={helpButton} />
-          <div className={s.job}>{job && <JobBar key={job.id} />}</div>
+          <div className={s.job}>{job && !loadingResults && <JobBar key={job.id} />}</div>
           <Nav />
           <main className={s.main} aria-label="画面">
-            <Screen />
+            {loadingResults ? (
+              <ResultLoading />
+            ) : refreshError ? (
+              <div style={{ padding: 20 }}>
+                <ErrorBar title="結果を読み込めませんでした" text={refreshError} />
+                <Button onClick={() => void start()}>表示を更新する</Button>
+              </div>
+            ) : null}
+            <div style={{ display: loadingResults || refreshError ? "none" : "contents" }}><Screen /></div>
           </main>
           {helpOpen && <HelpPanel close={closeHelp} panel={panel} />}
           <UnverifiedDialog />

@@ -100,8 +100,17 @@ def _last_run(c: sqlite3.Connection) -> sqlite3.Row | None:
 def group_summary(ctx: Context, params: dict) -> dict:
     """種類別の群数・ファイル数と、未解析・未分類（画面の上部の帯とタブの見出しに使う）。"""
     ctx.require()
-    c = ctx.conn
-    s = inventory.summary(c)
+    return _group_summary(ctx.conn, inventory.summary(ctx.conn))
+
+
+def result_summary(ctx: Context, params: dict) -> dict:
+    """調査・まとまり画面が同時に必要とする集計を、一度の棚卸しから作る。"""
+    ctx.require()
+    s = inventory.summary(ctx.conn)
+    return {"inventory": s, "groupSummary": _group_summary(ctx.conn, s)}
+
+
+def _group_summary(c: sqlite3.Connection, s: dict) -> dict:
     kinds = {}
     for kind in KINDS:
         row = c.execute(
@@ -525,7 +534,7 @@ def _session_state(ctx: Context) -> dict:
 
 
 METHODS = {
-    "group_summary": group_summary, "group_list": group_list, "group_detail": group_detail,
+    "result_summary": result_summary, "group_summary": group_summary, "group_list": group_list, "group_detail": group_detail,
     "group_edit": group_edit, "group_create": group_create, "override_list": override_list, "override_undo": override_undo,
     "rules_get": rules_get, "rules_set": rules_set, "analysis_diff": analysis_diff,
     "analysis_runs": analysis_runs, "export_pred": export_pred,

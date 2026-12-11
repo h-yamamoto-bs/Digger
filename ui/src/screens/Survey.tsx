@@ -90,6 +90,7 @@ export function SurveyScreen() {
   const setStage = useApp((x) => x.setStage);
   const setGroupsTab = useApp((x) => x.setGroupsTab);
   const setUnverified = useApp((x) => x.setUnverifiedOpen);
+  const surveyNotice = useApp((x) => x.surveyNotice);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useState<FileFilter | null>(null);
@@ -99,6 +100,7 @@ export function SurveyScreen() {
   const scanned = Boolean(session.scan_completed);
 
   const go = async (fn: () => Promise<string | null>) => {
+    useApp.setState({ surveyNotice: null });
     setMsg(null);
     setErr(null);
     try {
@@ -155,7 +157,7 @@ export function SurveyScreen() {
         </InfoBar>
       )}
       <ErrorBar text={err} title="止まりました" />
-      {msg && <InfoBar intent="warning">{msg}</InfoBar>}
+      {(msg || surveyNotice) && <InfoBar intent="warning">{msg || surveyNotice}</InfoBar>}
 
       {!scanned && (
         <div className={s.card}>
