@@ -1,14 +1,42 @@
+# OS・エディタ
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/
+
+# Python
+.venv/
+venv/
 __pycache__/
 *.pyc
-.venv/
-.venv-build/
-.mypy_cache/
 .pytest_cache/
-ui/node_modules/
-digger/web/
+.mypy_cache/
 build/
 dist/
+*.egg-info/
+
+# Node
+node_modules/
+
+# 秘密の値・設定
+.env
+.env.*
+*.pem
+*.key
+credentials*
+
+# 調査の台帳・ログ（利用者のファイルの情報を含みうる）
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite.lock
+*.db
+*.log
+
+.venv*/
+env/
+*.sqlite3*
+*.zip
+.coverage
+.ruff_cache/

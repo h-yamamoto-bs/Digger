@@ -1,0 +1,73 @@
+/* フォルダ本体、一覧の書き出し、ローカルの調査記録を分ける。 */
+.digger-shell .dg-output { box-sizing: border-box; max-width: 1312px; margin-inline: auto; gap: 16px; }
+.dg-output h2 { margin: 0; line-height: 1.5; font-size: 15px; }
+.dg-output p { margin: 4px 0 0; color: var(--colorNeutralForeground2); font-size: 13px; line-height: 1.6; }
+.dg-export-folders {
+  display: flex; align-items: center; gap: 14px; padding: 16px 20px;
+  border-block: 1px solid var(--colorNeutralStroke2); background: var(--colorNeutralBackground1);
+}
+.dg-export-folders > svg { flex: none; width: 30px; height: 30px; }
+.dg-export-folders > div { flex: 1; min-width: 0; }
+.dg-export-folders p { overflow-wrap: anywhere; max-height: 80px; overflow: auto; }
+.dg-export-folders .fui-Button { flex: none; }
+.dg-export-list { margin-block: 4px; border-bottom: 1px solid var(--colorNeutralStroke2); }
+.dg-export-item {
+  display: grid; grid-template-columns: minmax(202px, .75fr) minmax(0,1.5fr) 244px;
+  align-items: center; gap: 6px 26px; padding: 13px 20px;
+}
+.dg-export-item + .dg-export-item { border-top: 1px solid var(--colorNeutralStroke2); }
+.dg-export-item > .fui-Button { justify-self: end; grid-column: 3; min-width: 146px; }
+.dg-export-item > :is(.fui-Text,.fui-Field,div) { min-width: 0; overflow-wrap: anywhere; }
+.dg-export-item > .fui-MessageBar, .dg-export-item .dg-log-result { grid-column: 1 / -1; }
+.dg-export-item .fui-Field .fui-Label { font-size: 13px; }
+.dg-export-item .fui-Dropdown { min-width: 0; width: 100%; }
+.dg-export-item .fui-Checkbox { margin-left: -6px; }
+.dg-export-item .fui-Checkbox .fui-Label { font-size: 13px; }
+.dg-export-record { padding-inline: 20px; }
+.dg-export-record .fui-Button { align-self: start; }
+.dg-execute > [role=tablist] { border-block: 1px solid var(--colorNeutralStroke2); }
+.dg-execute > [role=tablist] .fui-Tab { padding-block: 8px; }
+@media (max-width: 1020px) {
+  .dg-export-item { padding-inline: 6px; grid-template-columns: 200px minmax(0,1fr) 222px; column-gap: 14px; }
+  .dg-export-folders { padding-inline: 12px; gap: 8px; }
+  .dg-export-record { padding-inline: 6px; }
+}
+@media (max-width: 750px) {
+  .dg-export-item { grid-template-columns: minmax(0,1fr) auto; row-gap: 10px; }
+  .dg-export-item > :first-child { grid-column: 1 / -1; }
+  .dg-export-item > .fui-Button { grid-column: 2; }
+  .dg-export-folders { flex-wrap: wrap; }
+  .dg-export-folders > div { flex: 1 1 calc(100% - 40px); }
+}
+
+.dg-export-dialog .dg-output-options { gap: 14px; }
+.dg-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.dg-modes button {
+  display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center;
+  gap: 1px 10px; padding: 10px; font: inherit; text-align: start; cursor: pointer;
+  border-radius: 6px; border: 1px solid var(--colorNeutralStroke1);
+  background: var(--colorNeutralBackground1); color: var(--colorNeutralForeground2);
+}
+.dg-modes svg { grid-row: span 2; font-size: 22px; }
+.dg-modes button:hover { background: var(--colorNeutralBackground3); color: var(--colorNeutralForeground1); }
+.dg-modes button[aria-pressed=true] {
+  background: var(--colorBrandBackground2); color: var(--colorBrandForeground1); border-color: var(--colorBrandStroke1);
+}
+.dg-duplicate-dialog .dg-dup-scroll { box-sizing: border-box; width: 100%; }
+.dg-duplicate-dialog .dg-dup-body > .dg-command .fui-Button { min-height: 28px; }
+.dg-duplicate-dialog .dg-dup-body > .dg-command { row-gap: 5px; }
+@media (max-height: 625px) {
+  .fui-DialogSurface:is(.dg-duplicate-dialog,.dg-export-dialog) { padding: 14px 18px; max-height: calc(100vh - 14px); }
+  .fui-DialogSurface:is(.dg-duplicate-dialog,.dg-export-dialog) .fui-DialogBody { row-gap: 9px; }
+  .dg-export-dialog .dg-output-options, .dg-duplicate-dialog .dg-dup-body { gap: 8px; }
+  .dg-export-dialog .dg-scope { padding: 6px 10px; gap: 2px; font-size: 13px; }
+  .dg-modes button { padding: 5px; }
+  .dg-duplicate-dialog .dg-dup-body > .dg-dup-scroll { max-height: calc(100dvh - 225px); }
+}
+@media (max-width: 600px) {
+  .dg-modes button { grid-template-columns: 1fr; justify-items: center; }
+  .dg-modes svg { display: none; }
+}
+@media (forced-colors: active) {
+  .dg-modes button[aria-pressed=true] { outline: 2px solid Highlight; }
+}

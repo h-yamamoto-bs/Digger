@@ -1,0 +1,176 @@
+@import "./styles/shell.css";
+@import "./styles/home.css";
+@import "./styles/plans.css";
+@import "./styles/approval.css";
+@import "./styles/survey.css";
+@import "./styles/groups.css";
+@import "./styles/output.css";
+
+/* 行の高さは仮想スクロールと共通。文字を拡大しても操作列と見出しは動かさない。 */
+:root[data-large] [role=grid] [role=rowgroup] {
+  --fontSizeBase300: 16px;
+  --fontSizeBase200: 14px;
+}
+:root[data-large] .dg-lines strong,
+:root[data-large] .digger-explorer-folder-name { font-size: 16px; line-height: 22px; }
+:root[data-large] :is(.dg-lines small, .dg-child-examples, .dg-check-count, .dg-attention,
+                      .dg-dup-row time, .dg-dup-row label, .dg-group-evidence) { font-size: 14px; }
+:root[data-large] .dg-dense .dg-lines strong { font-size: 15px; }
+
+.digger-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--colorNeutralStroke2); border-radius: 10px; background: var(--colorNeutralStroke2); }
+.digger-metric { display: grid; align-content: start; gap: 9px; background: var(--colorNeutralBackground1); padding: 17px 14px; }
+.digger-metric strong { font-size: 25px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.digger-explorer-folder { flex: none; color: var(--dg-file-icon); }
+.digger-explorer-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fui-DialogBody.digger-explorer-fullscreen-body {
+  height: 100%;
+  max-height: none;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "title" "content";
+  background: var(--colorNeutralBackground2);
+}
+.digger-explorer-fullscreen-header {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+  background: var(--colorNeutralBackground1);
+}
+.digger-explorer-fullscreen-header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fui-DialogContent.digger-explorer-fullscreen-content {
+  grid-area: content;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.digger-explorer-fullscreen .digger-explorer-folder-name { white-space: normal; overflow-wrap: anywhere; }
+.digger-evidence { border-top: 1px solid var(--colorNeutralStroke2); padding: 9px 0 0; }
+.digger-evidence summary { cursor: pointer; color: var(--colorNeutralForeground2); }
+.digger-evidence p { margin: 8px 0 0; }
+.digger-confidence { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.digger-confidence strong { font-weight: 650; color: var(--colorBrandForeground2); }
+.digger-confidence small { color: var(--colorNeutralForeground3); }
+.digger-explorer [role="treeitem"]:focus { outline: none; }
+.digger-explorer [role="treeitem"]:focus-visible > div { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -2px; }
+
+/* 整理案。操作・階層・配置の3領域は同じ幅の中でスクロールする。 */
+.dg-plans .dg-tabs, .dg-plans .dg-single { overflow-x: auto; }
+.dg-plans [role=tab] { white-space: nowrap; }
+.dg-summary { display: grid; gap: 5px; }
+.dg-command, .dg-file { display: flex; align-items: center; min-width: 0; gap: 10px; }
+.dg-command { flex-wrap: wrap; }
+
+.dg-summary details > summary { width: fit-content; }
+.dg-choices > div:first-child { gap: 14px; justify-content: flex-start !important; }
+.dg-choices > div:first-child > div:first-child { flex-direction: row; gap: 12px !important; align-items: center; }
+.dg-choices h3 { font-size: 13px; }
+.dg-command small, .dg-scope small, .dg-modes small { color: var(--colorNeutralForeground2); font-size: 12px; }
+.dg-command > .fui-Input { width: min(360px, 100%); }
+.dg-spacer { flex: 1; }
+.dg-other { margin-top: 12px; border-top: 1px solid var(--colorNeutralStroke2); padding-top: 8px; }
+.dg-other span { margin-inline-start: auto; color: var(--colorNeutralForeground2); font-size: 12px; }
+.dg-other svg, .dg-tree-head svg { font-size: 18px; color: var(--colorNeutralForeground2); }
+.dg-basis { color: var(--colorNeutralForeground2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-filters { gap: 4px; }
+.dg-reason-text { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.5; }
+.dg-picked-reason {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 10px; background: var(--colorNeutralBackground2);
+  border-left: 3px solid var(--colorPaletteDarkOrangeForeground1); font-size: 14px;
+  overflow-wrap: anywhere; max-height: 104px; overflow-y: auto; flex-shrink: 0;
+}
+.dg-picked-reason button { flex-shrink: 0; }
+[data-light] .dg-workbench mark { background: #ffea91; color: #4d3100; }
+.dg-lines { display: grid; min-width: 0; gap: 2px; }
+.dg-lines > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dg-lines strong { font-size: 14px; line-height: 20px; font-weight: 500; }
+.dg-lines small { color: var(--colorNeutralForeground3); font-size: 12px; line-height: 18px; }
+.dg-lines .dg-dest { color: var(--colorBrandForeground2); font-weight: 450; }
+.dg-placement { display: flex; gap: 7px; min-width: 0; }
+.dg-placement > .dg-lines { flex: 1; }
+.dg-difference { flex: 0 0 16px; line-height: 20px; color: var(--colorBrandForeground1); }
+.dg-difference svg { font-size: 16px; vertical-align: middle; }
+.dg-placement[data-relocated=false] :is(.dg-difference, .dg-dest) { color: var(--colorNeutralForeground2); }
+.dg-workbench mark { color: #fff0b8; background: #694b18; border-radius: 2px; }
+.dg-attention { font-size: 12px; color: var(--dg-warning); }
+.dg-scope { background: var(--colorNeutralBackground2); color: var(--colorNeutralForeground2); border: 1px solid var(--colorNeutralStroke2); padding: 12px 16px; border-radius: 8px; max-height: 18vh; overflow: auto; overflow-wrap: anywhere; display: grid; gap: 6px; }
+.dg-scope strong { color: var(--colorNeutralForeground1); }
+.dg-dup-body { display: flex; flex-direction: column; gap: 14px; }
+.dg-dup-scroll { padding: 0 5px 0 0; margin: 0; border: none; overflow-y: auto; min-width: 0; max-height: 53vh; scrollbar-gutter: stable; }
+.dg-duplicates { display: grid; border-radius: 8px; border: 1px solid var(--colorNeutralStroke2); overflow: hidden; margin: 0 0 12px; }
+.dg-duplicates > .dg-command { padding: 6px 14px; background: var(--colorNeutralBackground3); }
+.dg-duplicates strong { overflow-wrap: anywhere; }
+.dg-dup-row { display: grid; gap: 12px; grid-template-columns: 78px minmax(0,1fr) 148px 70px; align-items: center; padding: 7px 14px; border-top: 1px solid var(--colorNeutralStroke3); }
+.dg-dup-row label { display: flex; min-height: 32px; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.dg-dup-row time { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--colorNeutralForeground2); }
+.dg-dup-row input { margin: 0; accent-color: var(--colorBrandBackground); inline-size: 16px; block-size: 16px; }
+.dg-dup-row input[type=checkbox] { accent-color: var(--dg-remove); }
+.dg-dup-row label:first-child:has(:checked) { color: var(--colorBrandForeground2); }
+.dg-dup-row[data-trash=true] { background: var(--dg-remove-bg); }
+.dg-dup-row[data-trash=true] label:last-child, .dg-dup-pair strong { color: var(--dg-remove); }
+.dg-dup-pair { line-height: 1.65; padding: 12px; border-bottom: 1px solid var(--colorNeutralStroke2); overflow-wrap: anywhere; }
+.dg-dup-pair > div { color: var(--colorBrandForeground2); }
+.fui-Button.dg-danger:enabled { background: #952c37; border-color: #d17d84; color: #fff; }
+.fui-Button.dg-danger:enabled:hover { background: #b93846; }
+@media (max-width: 700px) {
+  .dg-dup-row { grid-template-columns: 72px minmax(0,1fr) 60px; }
+  .dg-dup-row time { display: none; }
+}
+.dg-summary .dg-choices:empty { display: none; }
+.dg-reasons { background: var(--colorNeutralBackground2); padding: 12px 16px; border-radius: 6px; font-size: 13px; color: var(--colorNeutralForeground2); line-height: 1.65; }
+.dg-summary .dg-status, .dg-summary .dg-approved { color: var(--colorBrandForeground2); font-size: 13px; overflow-wrap: anywhere; }
+.dg-summary .dg-status { justify-content: space-between; background: var(--colorBrandBackground2); padding: 3px 9px; border-radius: 5px; }
+.dg-summary .dg-approved > svg { font-size: 18px; }
+.dg-summary .dg-line > .fui-Button { color: var(--colorNeutralForeground2); }
+.dg-plans .dg-tabs .fui-Tab { font-size: 13px; padding: 7px 11px; }
+.dg-dup-body .dg-command > .fui-Input { flex: 1 1 180px; min-width: 140px; max-width: 310px; }
+.dg-dup-body select { min-height: 30px; }
+.dg-dup-body select {
+  border: 1px solid var(--colorNeutralStroke1); border-radius: 4px; background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground2); font: inherit; font-size: 12px; padding-inline: 4px;
+}
+.dg-none { margin: 8px; color: var(--colorNeutralForeground2); font-size: 12px; }
+.dg-total { font-size: 12px; margin-left: 10px; font-weight: 400; color: var(--colorNeutralForeground2); white-space: nowrap; }
+.dg-list > [role=grid], .dg-list > [role=grid] > div:nth-child(2) { flex: 1 1 0; min-height: 0; }
+.dg-list > [role=grid] > div:nth-child(2) { overflow: hidden; }
+.dg-list > [role=grid] [role=rowgroup] { overscroll-behavior: contain; }
+.dg-dense .dg-lines:not(.dg-info) small { display: none; }
+.dg-command > .fui-Button[aria-pressed="true"] { color: var(--colorBrandForeground2); background: var(--colorBrandBackground2); }
+.dg-dup-row input:disabled { opacity: .5; }
+.dg-dup-row label:has(:disabled) { color: var(--colorNeutralForeground3); cursor: default; }
+.dg-dup-row label:focus-within { outline: 2px solid var(--colorStrokeFocus2); outline-offset: 2px; border-radius: 2px; }
+.dg-dup-row label:has(input:focus:not(:focus-visible)) { outline: none; }
+.dg-dup-body + .fui-MessageBar { margin-top: 12px; }
+.dg-list [role=row][aria-selected=true] { background: var(--colorBrandBackground2); }
+.dg-list [role=row]:hover { background: var(--colorNeutralBackground1Hover); }
+.dg-list [role=row][aria-selected=true]:hover { background: var(--colorBrandBackground2Hover); }
+
+/* ファイルの比較と確認 */
+.dg-detail-name { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.dg-detail-name strong { flex: 1 1 200px; overflow-wrap: anywhere; line-height: 1.5; font-size: 16px; }
+.dg-paths { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 18px; padding: 12px 14px; background: var(--colorNeutralBackground2); border: 1px solid var(--colorNeutralStroke2); border-radius: 7px; font-size: 13px; }
+.dg-paths span { color: var(--colorNeutralForeground3); }
+.dg-paths div, .dg-detail-why { overflow-wrap: anywhere; }
+.dg-paths .dg-after { color: var(--colorBrandForeground2); }
+.dg-detail-why { display: grid; gap: 5px; margin: 4px 0; font-size: 13px; line-height: 1.65; color: var(--colorNeutralForeground2); }
+.dg-detail-why strong { color: var(--colorNeutralForeground1); }
+.dg-detail-why summary { cursor: pointer; color: var(--colorBrandForeground2); }
+.dg-detail-why ul { margin: 5px 0; padding-left: 18px; }
+.dg-footer.fui-DialogActions { width: 100%; align-items: center; font-size: 13px; gap: 12px; }
+.dg-workbench [data-included] { background: var(--colorBrandBackground2); }
+.dg-workbench [aria-selected="true"] > [data-included] { background: var(--colorBrandBackground2Hover); }
+.dg-workbench [data-included] .digger-explorer-folder { color: var(--colorBrandForeground2); }
+.dg-dup-row .dg-lines small { white-space: normal; overflow-wrap: anywhere; }
+
+/* 元の場所と整理先は末尾を、ファイル名は先頭と版番号の両方を残す。 */
+.dg-tail { direction: rtl; text-align: left; }
+.dg-filename:has(span) { display: flex; }
+.dg-filename > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.dg-filename > span:last-child { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }

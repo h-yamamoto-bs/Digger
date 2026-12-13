@@ -1,0 +1,363 @@
+/* 案の切り替え、案に対する操作、見方の順に並べる。 */
+.digger-shell .dg-plans { --page-x: clamp(14px, 1.65vw, 28px); gap: 8px; padding: 0 var(--page-x); min-height: 100%; box-sizing: border-box; }
+.dg-plan-view { display: flex; flex: 1; flex-direction: column; gap: 6px; }
+.dg-plan-body {
+  display: flex; flex: 1; flex-direction: column; min-inline-size: 0; gap: 8px;
+  border: 0; padding: 0; margin: 0;
+}
+.dg-plan-body:disabled { opacity: .77; }
+.dg-head, .dg-plan-bar, .dg-plan-views, .dg-plan-actions, .dg-line { display: flex; align-items: center; min-width: 0; }
+.dg-plans .dg-head { justify-content: space-between; padding-top: 16px; }
+/* 初回は調査対象と既定の操作を並べ、ほかの方法は説明ごと選べるようにする。 */
+.dg-plans:has(.dg-plan-start) > .dg-head, .dg-plan-start {
+  width: min(100%, 792px); margin-inline: auto;
+}
+.dg-plans:has(.dg-plan-start) > .dg-head { padding-block: clamp(16px, 9vh, 100px) 10px; }
+.dg-start-primary {
+  display: grid; grid-template-columns: 48px minmax(0,1fr) auto; align-items: center;
+  gap: 14px 16px; padding: 22px 24px;
+  background: var(--colorNeutralBackground1); border: 1px solid var(--colorNeutralStroke2); border-radius: 8px;
+}
+.dg-start-primary > .digger-explorer-folder { width: 46px; height: 46px; }
+.dg-start-info { display: grid; gap: 3px; min-width: 0; }
+.dg-start-info h2 { font-size: 19px; line-height: 1.4; font-weight: 600; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dg-start-info span { font-size: 13px; color: var(--colorNeutralForeground2); }
+.dg-start-primary .fui-Button { grid-area: 1 / 3; min-height: 38px; }
+.dg-start-primary p { margin: 0; grid-column: 1 / -1; color: var(--colorNeutralForeground2); line-height: 1.65; }
+.dg-plan-start h3 { font-size: 14px; font-weight: 600; margin: 32px 0 10px; }
+.dg-plan-methods { border: 1px solid var(--colorNeutralStroke2); border-radius: 8px; overflow: hidden; }
+.dg-plan-method {
+  display: grid; width: 100%; align-items: center; grid-template-columns: 32px minmax(0,1fr) 16px;
+  gap: 14px; padding: 16px 22px; font: inherit; text-align: start; border: 0;
+  color: var(--colorNeutralForeground1); background: var(--colorNeutralBackground1); cursor: pointer;
+}
+.dg-plan-method + .dg-plan-method { border-top: 1px solid var(--colorNeutralStroke2); }
+.dg-plan-method:hover:enabled { background: var(--colorNeutralBackground1Hover); }
+.dg-plan-method:active:enabled { background: var(--colorNeutralBackground1Pressed); }
+.dg-plan-method:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: -3px; }
+.dg-plan-method:disabled { cursor: default; color: var(--colorNeutralForegroundDisabled); }
+.dg-plan-method svg { font-size: 21px; justify-self: center; }
+.dg-plan-method svg:last-child { font-size: 16px; }
+.dg-plan-method strong { font-weight: 600; }
+.dg-plan-method small { display: block; margin-top: 3px; color: var(--colorNeutralForeground2); font-size: 13px; line-height: 1.5; }
+@media (max-height: 680px) {
+  .dg-plans:has(.dg-plan-start) > .dg-head { padding-block: 12px 4px; }
+  .dg-start-primary { padding: 14px 18px; gap: 9px; }
+  .dg-plan-start h3 { margin: 16px 0 6px; }
+  .dg-plan-method { padding: 9px 16px; }
+}
+@media (max-height: 490px) {
+  .dg-plans:has(.dg-plan-start) > .dg-head { padding-block: 6px 0; }
+  .dg-start-primary { padding: 8px 14px; grid-template-columns: 34px minmax(0,1fr) auto; gap: 4px 12px; }
+  .dg-start-primary > .digger-explorer-folder { width: 32px; height: 32px; }
+  .dg-start-info { display: flex; align-items: center; gap: 12px; }
+  .dg-start-info h2 { min-width: 0; font-size: 16px; }
+  .dg-start-info span { flex-shrink: 0; }
+  .dg-start-primary p { font-size: 13px; }
+  .dg-start-primary .fui-Button { min-height: 30px; }
+  .dg-plan-start h3 { margin: 8px 0 4px; font-size: 13px; }
+  .dg-plan-method { padding: 8px 14px; gap: 10px; }
+  .dg-plan-method span { display: grid; grid-template-columns: 192px 1fr; column-gap: 12px; align-items: center; }
+  .dg-plan-method small { margin-top: 0; }
+}
+.dg-plan-bar { min-height: 48px; gap: 16px; padding-top: 4px; }
+.dg-plan-bar .dg-single { min-width: 0; max-width: min(40%, 420px); }
+.dg-plan-bar .dg-single .fui-Tab { padding: 0; min-height: 32px; min-width: 0; }
+.dg-plan-bar .dg-single .fui-Tab::before,
+.dg-plan-bar .dg-single .fui-Tab::after { display: none; }
+.dg-plan-bar .dg-single :is(.fui-Tab__content, .fui-Tab__content--reserved) { min-width: 0; }
+.dg-plan-bar .fui-Tab__content { display: flex; gap: 12px; align-items: center; }
+.dg-plan-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-single .dg-plan-name { font-size: 19px; font-weight: 630; line-height: 1.5; }
+.dg-plan-state {
+  font-size: 12px; color: var(--colorNeutralForeground2); font-weight: 400;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.dg-plan-state::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: var(--colorNeutralForeground3); }
+.dg-plan-state[data-stale=true] { color: var(--dg-warning); }
+.dg-plan-state[data-stale=true]::before { background: currentColor; }
+.dg-plan-tabs { flex: 1; }
+.dg-plan-tabs .dg-plan-name { max-width: 180px; }
+.dg-plan-tabs .fui-Tab:not([aria-selected=true]) .dg-plan-state:not([data-stale=true]) { display: none; }
+.dg-plan-tabs + .dg-line { flex: 0 1 auto; }
+.dg-line {
+  border-left: 1px solid var(--dg-sep); padding-inline-start: 16px; height: 20px;
+  gap: 8px; color: var(--colorNeutralForeground2); white-space: nowrap; font-size: 13px;
+}
+.dg-shape { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.dg-plan-totals { color: var(--colorNeutralForeground3); font-size: 12px; }
+.dg-plan-actions { gap: 4px; margin-left: auto; flex: none; }
+.dg-plan-bar .fui-Button, .dg-plan-views .fui-Button, .dg-file-tools .fui-Button {
+  min-height: 30px; min-width: 30px; font-weight: 450; font-size: 13px; white-space: nowrap;
+}
+.dg-plan-actions .dg-add-plan { padding-inline: 11px; margin-left: 7px; }
+.dg-plan-views {
+  justify-content: space-between; padding: 0 var(--page-x); margin: -8px calc(-1 * var(--page-x)) 0;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+.dg-plan-views .dg-tabs { margin-left: -10px; }
+.dg-plan-views .dg-tabs .fui-Tab { min-height: 36px; padding-block: 6px; }
+.dg-plan-views .fui-Tab__content { font-size: 13px; }
+.dg-plan-views .fui-Tab[aria-selected=true] .fui-Tab__content { color: var(--colorBrandForeground1); }
+.dg-plan-views .fui-Tab__icon { display: none; }
+.dg-plan-views > .fui-Button { min-width: 80px; }
+.dg-summary > :not(:first-child, .dg-choices:empty):last-child { margin-bottom: 10px; }
+.dg-plan-body > :last-child:not(.dg-workbench) { margin-bottom: 16px; }
+@media (max-width: 1000px) {
+  .dg-plan-bar { gap: 8px; }
+  .dg-plan-actions { gap: 2px; }
+  .dg-plan-actions .fui-Button { padding-inline: 6px; }
+  .dg-plan-totals { display: none; }
+  .dg-line { padding-inline-start: 8px; gap: 0; }
+  .dg-plan-views .dg-tabs .fui-Tab { padding-inline: 8px; }
+}
+@media (max-width: 780px) {
+  .dg-plan-bar { flex-wrap: wrap; }
+}
+
+/* 左右の欄にそれぞれ固定の検索欄・操作欄と独立したスクロール領域を持たせる。 */
+.dg-workbench {
+  --tools-h: 48px; --filter-h: 38px; --label-h: 30px;
+  --rule: var(--colorNeutralStroke2);
+  min-height: 0; min-width: 0; display: grid; grid-template-rows: minmax(0,1fr);
+}
+/* 一覧の長さをページの高さに足さず、通知・設定・ステータス欄を引いた残りに収める。 */
+.dg-workbench:not(.dg-full) { margin: -8px calc(-1 * var(--page-x)) 0; flex: 1 0 240px; position: relative; }
+@media (min-width: 761px) {
+  .digger-shell .dg-plans:has(.dg-workbench), .dg-plan-body:has(.dg-workbench) { height: 100%; }
+  .dg-workbench:not(.dg-full) > .digger-explorer { position: absolute; inset: 0; }
+}
+.dg-workbench .digger-explorer {
+  display: grid;
+  grid-template-columns: clamp(240px, var(--folder-width), calc(100% - 440px)) 7px minmax(0,1fr);
+  overflow: hidden; background: var(--colorNeutralBackground1);
+}
+.dg-workbench .digger-explorer > * { min-width: 0; min-height: 0; }
+.dg-workbench .digger-explorer-sidebar {
+  display: grid; grid-template: auto minmax(0,1fr) auto / minmax(0,1fr);
+  background: var(--colorNeutralBackground1); container-type: inline-size;
+}
+.dg-workbench .dg-list {
+  display: flex; flex-direction: column; overflow: auto;
+  container-type: inline-size; background: var(--colorNeutralBackground1);
+}
+.dg-workbench .dg-list > :not([role=grid]) { flex-shrink: 0; }
+.dg-tree-tools, .dg-file-tools, .dg-folder-export, .dg-list .dg-filters, .dg-roots, .dg-batch {
+  display: flex; gap: 8px; align-items: center; min-width: 0; padding-inline: 14px;
+}
+.dg-tree-tools, .dg-file-tools { height: var(--tools-h); }
+.dg-tree-tools { padding-right: 10px; }
+.dg-tree-tools .fui-Input, .dg-file-tools .fui-Input { flex: 1; min-width: 0; height: 32px; box-sizing: border-box; }
+.dg-workbench .fui-Input input { font-size: 13px; }
+.dg-workbench .fui-Input svg { font-size: 18px; color: var(--colorNeutralForeground3); }
+.dg-workbench .dg-file-tools .fui-Input { flex: 1 1 370px; max-width: min(410px, 60%); }
+.dg-file-tools kbd { font: 12px/1 var(--fontFamilyBase); color: var(--colorNeutralForeground3); white-space: nowrap; }
+.dg-workbench select {
+  cursor: pointer; border: 1px solid var(--colorNeutralStroke1); border-radius: 6px;
+  background-color: var(--colorNeutralBackground1); height: 32px;
+  color: var(--colorNeutralForeground2); font: inherit; font-size: 13px; padding-inline: 6px;
+}
+.dg-file-tools .fui-Button[aria-pressed=true] { color: var(--colorBrandForeground2); background-color: var(--colorBrandBackground2); }
+.dg-roots { padding: 0 10px 4px; gap: 2px; min-height: calc(var(--filter-h) - 4px); }
+.dg-roots > button { font-size: 13px; font-weight: 500; gap: 6px; padding: 6px 9px; border-radius: 5px; }
+.dg-roots > button b { font-variant-numeric: tabular-nums; font-weight: 550; }
+.dg-roots > button:not(:only-child) { padding-inline: 6px; gap: 4px; white-space: nowrap; }
+.dg-roots > button:only-child { box-shadow: none; }
+.dg-tree-head .dg-roots > button:hover { background-color: var(--colorNeutralBackground1Hover); }
+.dg-list .dg-filters { min-height: calc(var(--filter-h) - 4px); padding: 0 14px 4px; gap: 4px; }
+.dg-filters button {
+  font: inherit; color: var(--colorNeutralForeground2); border-radius: 5px; min-height: 30px;
+  padding: 2px 10px; border: 0; cursor: pointer; background: transparent; font-size: 13px;
+}
+.dg-filters button span { margin-left: 7px; font-size: 12px; color: var(--colorNeutralForeground3); font-variant-numeric: tabular-nums; }
+.dg-filters button:hover { background: var(--colorNeutralBackground3); color: var(--colorNeutralForeground1); }
+.dg-filters button[aria-pressed=true] { background: var(--colorBrandBackground2); color: var(--colorBrandForeground2); font-weight: 550; }
+.dg-filters button[aria-pressed=true] span { color: inherit; }
+.dg-divider {
+  cursor: col-resize; border: 0; touch-action: none; user-select: none;
+  background: linear-gradient(90deg, transparent 3px, var(--dg-sep) 3px 4px, transparent 4px);
+}
+.dg-divider::after {
+  content: ""; display: block; width: 3px; height: 30px; margin: auto; border-radius: 5px;
+  position: relative; top: calc(50% - 15px); background: var(--colorNeutralStroke1);
+}
+.dg-divider:is(:hover,:active,:focus-visible) { outline: none; background: linear-gradient(90deg, transparent 2px, var(--colorBrandStroke1) 2px 5px, transparent 5px); }
+.dg-divider:is(:hover,:active,:focus-visible)::after { background: var(--colorBrandStroke1); }
+
+/* 出力チェックを同じ列に残し、罫線と字下げは階層の部分に限定する。 */
+.dg-tree-head { min-width: 0; }
+.dg-tree-scroll { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.digger-explorer-sidebar { --count-col: 52px; --check-col: 60px; }
+.dg-tree-legend, .dg-list [role=grid] > [role=row] {
+  background: var(--colorNeutralBackground2); color: var(--colorNeutralForeground2);
+  min-height: var(--label-h); font-weight: 500; font-size: 12px;
+  border-block: 1px solid var(--colorNeutralStroke3); box-sizing: border-box;
+}
+.dg-tree-legend {
+  padding: 0 10px; display: grid; grid-template-columns: 32px minmax(0,1fr) var(--count-col) var(--check-col);
+  align-items: center; text-align: right;
+}
+.dg-tree-legend span:first-child { text-align: center; }
+.dg-tree-legend span:nth-child(2) { text-align: left; padding-left: 26px; }
+.dg-tree-legend span:nth-child(3) { padding-right: 6px; }
+.dg-tree-legend span:last-child { padding-right: 8px; }
+.dg-tree-scroll [role=treeitem] > div {
+  display: grid; min-height: 36px; gap: 0; padding: 5px 10px; align-items: center;
+  grid-template-columns: 32px calc(24px + var(--branch-indent)) 24px minmax(0,1fr) var(--count-col) var(--check-col);
+  border-radius: 0; font-variant-numeric: tabular-nums;
+}
+.dg-tree-scroll [role=treeitem] > div[data-sample] { padding-block: 6px; }
+.dg-tree-scroll .dg-child-examples {
+  grid-area: 2 / 4 / auto / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--colorNeutralForeground3); line-height: 18px; font-size: 12px; font-weight: 400;
+}
+.dg-tree-scroll .digger-explorer-folder-name { font-size: 14px; line-height: 21px; }
+.dg-tree-scroll [role=tree] > li > div .digger-explorer-folder-name { font-weight: 550; }
+.dg-tree-scroll [role=group] > li > div { position: relative; }
+.dg-tree-scroll [role=group] > li > div::before {
+  content: ""; height: 100%; position: absolute; left: calc(38px + var(--branch-indent));
+  top: 0; border-left: 1px solid var(--colorNeutralStroke2); pointer-events: none;
+}
+.dg-tree-scroll [role=treeitem][aria-selected=true] > div { background: var(--colorBrandBackground2); }
+.dg-tree-scroll [role=treeitem] > div:hover { background: var(--colorNeutralBackground1Hover); }
+.dg-tree-scroll [role=treeitem][aria-selected=true] > div:hover { background: var(--colorBrandBackground2Hover); }
+.dg-folder-count, .dg-count-empty { font-size: 12px; color: var(--colorNeutralForeground2); text-align: right; padding-right: 6px; }
+.dg-count-empty { padding-right: 10px; color: var(--colorNeutralForeground3); }
+.dg-check-count {
+  font: inherit; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--dg-warning);
+  cursor: pointer; white-space: nowrap; border-radius: 5px; border: 0;
+  background: transparent; padding: 2px 8px; justify-self: end; text-align: right; min-width: 32px; min-height: 24px;
+}
+.dg-check-count::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; vertical-align: middle; margin: -2px 6px 0 0; background: currentColor; }
+.dg-check-count:is(:hover,:focus-visible) { background: var(--colorStatusWarningBackground1); text-decoration: underline; }
+.digger-explorer-chevron {
+  justify-self: end; display: inline-grid; place-items: center; cursor: inherit; padding: 0;
+  border: 0; border-radius: 4px; color: var(--colorNeutralForeground2); font-size: 14px;
+  background: transparent; width: 24px; height: 24px; flex: none;
+}
+button.digger-explorer-chevron:hover { background: var(--colorNeutralStroke2); color: var(--colorNeutralForeground1); }
+.dg-node-check {
+  justify-self: center; margin: 0; padding: 0; appearance: none; cursor: pointer;
+  width: 24px; height: 24px; display: grid; place-items: center;
+}
+.dg-node-check::before, .dg-node-check::after { grid-area: 1 / 1; content: ""; }
+.dg-node-check::before { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--colorNeutralStrokeAccessible); }
+.dg-node-check:is(:checked,:indeterminate)::before { border-color: var(--colorCompoundBrandBackground); background: var(--colorCompoundBrandBackground); }
+.dg-node-check:checked::after { width: 4px; height: 8px; border: solid white; border-width: 0 1.7px 1.7px 0; transform: translateY(-1px) rotate(45deg); }
+.dg-node-check:indeterminate::after { width: 9px; height: 2px; background: white; }
+.dg-node-check:disabled { opacity: .65; cursor: default; }
+.dg-node-check:enabled:hover::before { border-color: var(--colorBrandStroke1); }
+.dg-folder-export {
+  justify-content: space-between; min-height: 52px; padding-right: 10px; border-top: 1px solid var(--rule); flex-wrap: wrap;
+}
+.dg-folder-export > span { font-size: 12px; color: var(--colorNeutralForeground3); }
+.dg-folder-export > .fui-Button { white-space: nowrap; }
+.dg-folder-export > .fui-Button:first-child { font-size: 13px; padding-inline: 11px; }
+.dg-tree-scroll .dg-other { margin-inline: 12px; margin-top: 6px; }
+.dg-tree-scroll .dg-other button { font-size: 13px; gap: 9px; border-radius: 5px; color: var(--colorNeutralForeground2); }
+.dg-other > button > span:last-child { min-width: 40px; text-align: right; }
+.dg-other button:hover, .dg-roots button:hover { color: var(--colorNeutralForeground1); }
+@container (max-width: 340px) {
+  .dg-roots:has(> :nth-child(2)) { padding-inline: 5px; }
+  .dg-roots > button:not(:only-child) { min-width: 0; font-size: 12px; padding: 5px; flex: 1 1 0; }
+  .dg-roots > button:not(:only-child) svg, .dg-long-label { display: none; }
+  .dg-tree-scroll { --dg-indent: 9px; }
+  .dg-folder-export .dg-clear-scope { min-width: 34px; padding-inline: 4px; }
+  .dg-folder-export .fui-Button:first-child { padding-inline: 7px; }
+  .dg-tree-scroll [role=treeitem] > div { grid-template-columns: 28px calc(24px + var(--branch-indent)) 22px minmax(0,1fr) var(--count-col) var(--check-col); }
+  .dg-tree-tools { padding-inline: 8px; gap: 5px; }
+  .dg-tree-tools select { padding-inline: 2px; max-width: 86px; }
+  .dg-tree-tools .fui-Input { padding-inline: 6px; }
+  .dg-tree-tools .fui-Input input { font-size: 12px; }
+  .dg-tree-scroll, .dg-tree-legend { --count-col: 43px; --check-col: 48px; }
+  .dg-tree-scroll [role=treeitem] > div, .dg-tree-legend { padding-inline: 5px; }
+  .dg-tree-scroll [role=group] > li > div::before { left: calc(29px + var(--branch-indent)); }
+  .dg-tree-legend span:last-child { padding-right: 2px; }
+  .dg-check-count { padding-inline: 4px; }
+  .dg-check-count::before { display: none; }
+  .dg-folder-export { box-sizing: border-box; padding: 7px 8px; justify-content: center; gap: 4px 8px; }
+}
+/* 件数の列を下段に移し、狭い欄でも子フォルダ名に幅を使う。 */
+@container (max-width: 315px) {
+  .dg-folder-export .fui-Button__icon { display: none; }
+  .dg-folder-export > span { white-space: nowrap; font-size: 11px; }
+  .dg-tree-legend { grid-template-columns: 28px minmax(0,1fr); }
+  .dg-tree-legend span:nth-child(2) { padding-left: 24px; }
+  .dg-tree-legend span:nth-child(n+3), .dg-tree-scroll .dg-count-empty, .dg-tree-scroll .dg-child-examples { display: none; }
+  .dg-tree-scroll { --dg-indent: 9px; }
+  .dg-tree-scroll [role=treeitem] > div, .dg-tree-scroll [role=treeitem] > div[data-sample] {
+    padding-block: 2px; grid-template-columns: 28px calc(24px + var(--branch-indent)) 22px minmax(0, 1fr) auto;
+    grid-template-rows: 24px 24px;
+  }
+  .dg-tree-scroll .digger-explorer-folder-name { grid-column: 4/-1; }
+  .dg-tree-scroll .dg-folder-count { grid-area: 2 / 3 / auto / 5; text-align: left; padding-right: 0; }
+  .dg-tree-scroll .dg-folder-count::after { content: " 件"; }
+  .dg-tree-scroll .dg-check-count { grid-area: 2 / 5; padding-block: 0; }
+  .dg-tree-scroll .dg-check-count::before {
+    display: inline; content: "要確認 "; margin: 0; vertical-align: baseline; background: none;
+  }
+}
+@media (forced-colors: active) {
+  .dg-node-check { appearance: auto; }
+  .dg-node-check::before,.dg-node-check::after { content: none; }
+  .dg-workbench button[aria-pressed=true],
+  .dg-tree-scroll [role=treeitem][aria-selected=true] > div {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .dg-workbench button[aria-pressed=true]:focus-visible { outline-style: dashed; }
+}
+
+/* ファイル名と現在地を左揃え、容量は右揃え。行の大きさは仮想リストで決める。 */
+.dg-list > [role=grid] { border: 0; border-radius: 0; min-height: 136px; }
+.dg-list [role=grid] [role=row] { padding-inline: 14px 18px; font-variant-numeric: tabular-nums; }
+.dg-list [role=grid][aria-multiselectable] [role=columnheader]:first-child { text-align: center; }
+.dg-list [role=grid] [role=gridcell]:has(.fui-Checkbox) { display: flex; align-items: center; }
+.dg-list .dg-basis { margin: 0 14px 4px; }
+.dg-list > .dg-attention { margin: 3px 14px 5px; }
+.dg-list .dg-location { min-height: 32px; margin: 0 14px 3px; gap: 6px; }
+.dg-location strong { flex: 1 1 156px; min-width: 0; display: flex; gap: 7px; align-items: center; }
+.dg-location strong .dg-tail { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dg-location .dg-total { margin-left: 2px; }
+.dg-batch { min-height: 38px; margin-bottom: 4px; background: var(--colorBrandBackground2); }
+.dg-batch strong { margin-right: auto; font-size: 13px; }
+.dg-ext {
+  display: inline-grid; position: relative; place-items: center; flex: 0 0 29px; height: 29px;
+  --file-type: #596778; --paper: #30343b; --paper-edge: #888f9a;
+}
+[data-light] .dg-ext { --paper: #fff; --paper-edge: #99a4b4; }
+.dg-ext[data-ext^=doc] { --file-type: #2a64ba; }
+.dg-ext[data-ext^=xls], .dg-ext[data-ext=csv] { --file-type: #13744e; }
+.dg-ext[data-ext=pdf] { --file-type: #b73845; }
+.dg-ext[data-ext^=ppt] { --file-type: #ae501a; }
+.dg-ext:is([data-ext=png],[data-ext=jpg],[data-ext=jpeg]) { --file-type: #7353ad; }
+.dg-ext span { position: absolute; top: 12px; background: var(--file-type); color: white; min-width: 22px; padding-inline: 2px; border-radius: 2px; font: 650 8px/12px system-ui; text-align: center; }
+.dg-dense .dg-ext { height: 22px; }
+.dg-dense .dg-ext svg { display: none; }
+.dg-dense .dg-ext span { top: 4px; }
+.dg-dense .dg-lines strong { font-weight: 450; }
+@container (max-width: 690px) {
+  .dg-list .dg-filters { gap: 2px; padding-inline: 8px; }
+  .dg-list .dg-filters button { padding-inline: 6px; font-size: 12px; }
+  .dg-list .dg-filters button span { margin-left: 4px; }
+  .dg-file-tools kbd { display: none; }
+  .dg-list [role=grid] [role=row] { padding-inline: 8px; }
+}
+@container (max-width: 560px) {
+  .dg-list .dg-filters button:not([aria-pressed=true]) span, .dg-list .dg-ext { display: none; }
+  .dg-list .dg-placement { gap: 3px; }
+  .dg-file-tools { padding-inline: 8px; gap: 4px; }
+  .dg-file-tools .fui-Button { font-size: 12px; }
+}
+@media (max-height: 660px) {
+  .digger-shell .dg-top { min-height: 44px; }
+  .dg-plan-bar { padding-top: 0; min-height: 40px; }
+  .dg-plan-views .dg-tabs .fui-Tab { min-height: 32px; }
+  .dg-workbench { --tools-h: 40px; --filter-h: 34px; --label-h: 28px; }
+  .dg-folder-export { min-height: 42px; padding-block: 4px; }
+  .dg-list .dg-location { min-height: 28px; margin-bottom: 0; }
+}
+@media (max-width: 760px) {
+  .dg-divider, .digger-explorer-fullscreen-header .dg-wide-list { display: none; }
+  .dg-workbench .digger-explorer { grid-template-columns: minmax(0,1fr); overflow-y: auto; grid-template-rows: minmax(240px, 39vh) minmax(345px, 52vh); }
+  .dg-workbench:not(.dg-full) { flex-basis: auto; }
+}

@@ -1,0 +1,50 @@
+.digger-home {
+  width: min(100%, 856px); margin-inline: auto; box-sizing: border-box;
+  padding: clamp(28px, 11vh, 124px) 36px 48px;
+}
+.dg-launch { display: grid; gap: 30px; margin-bottom: clamp(30px, 7vh, 70px); }
+.dg-welcome { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dg-welcome h2 { font-size: 28px; line-height: 1.4; font-weight: 650; letter-spacing: .01em; margin: 0 0 12px; }
+.dg-welcome p { color: var(--colorNeutralForeground2); font-size: 14px; line-height: 1.85; margin: 0; }
+.dg-folder-art { flex: none; width: clamp(126px, 15vw, 176px); }
+.dg-launch form { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.dg-launch .fui-Field { flex: 1 1 260px; min-width: 0; }
+.dg-launch .fui-Field label { font-weight: 550; margin-bottom: 6px; }
+.dg-launch .fui-Input { height: 42px; border-color: var(--colorNeutralStroke1); }
+.dg-launch .fui-Input input { font-size: 14px; }
+.dg-launch form > .fui-Button { font-size: 14px; min-height: 42px; }
+.dg-launch-actions { display: flex; gap: 10px; flex-basis: 100%; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+.dg-launch-actions .fui-Button { min-height: 36px; padding-inline: 16px; min-width: 100px; }
+.dg-safety { display: inline-flex; align-items: center; gap: 6px; color: var(--colorNeutralForeground3); font-size: 13px; margin-right: auto; }
+.dg-safety svg { font-size: 17px; }
+.digger-home-history { border-top: 1px solid var(--colorNeutralStroke2); padding-top: 26px; overflow: auto; }
+.dg-history-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.dg-history-head h2 { display: flex; gap: 8px; align-items: center; }
+.dg-history-head svg { font-size: 19px; }
+.digger-home-history > [role=status] { padding: 0; font-size: 13px; }
+.dg-recent { min-width: 548px; text-align: start; }
+.dg-recent .dg-recent-time { width: 140px; }
+.dg-recent .dg-recent-state { width: 128px; }
+.dg-recent .dg-recent-count { width: 76px; text-align: end; }
+.dg-recent .dg-recent-buttons { width: 104px; }
+.dg-recent .dg-recent-count .fui-TableHeaderCell__button { justify-content: end; }
+.dg-recent .dg-recent-buttons .fui-TableHeaderCell__button { justify-content: center; }
+.dg-recent-folder, .dg-recent-actions { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.dg-recent .fui-TableCell { font-size: 13px; padding-block: 9px; }
+.dg-recent .dg-recent-folder svg { width: 24px; height: 24px; }
+.dg-recent .fui-TableHeaderCell .fui-TableHeaderCell__button { font: inherit; color: inherit; }
+.dg-recent-actions { justify-content: flex-end; gap: 4px; }
+.dg-recent-actions > .fui-Button { min-height: 28px; }
+@media (max-width: 700px) {
+  .digger-home { padding-inline: 22px; }
+  .dg-folder-art, .dg-recent .dg-recent-time { display: none; }
+  .dg-safety { flex-basis: 100%; }
+  .dg-launch-actions { justify-content: end; }
+}
+@media (max-height: 700px) {
+  .digger-home { padding-block: 30px; }
+  .dg-launch { gap: 16px; margin-bottom: 32px; }
+  .dg-welcome h2 { font-size: 24px; margin-bottom: 6px; }
+  .dg-folder-art { width: 128px; }
+  .digger-home-history { padding-top: 16px; }
+}

@@ -1,0 +1,64 @@
+/* 段を移る操作、承認、一覧の条件をそれぞれ横一列に収める。 */
+.dg-plans .dg-approval { flex: 1; gap: 6px; padding-bottom: 10px; }
+.dg-level-tabs { overflow-x: auto; white-space: nowrap; }
+.dg-level-tabs .fui-Tab__content { display: flex; align-items: center; gap: 10px; }
+.dg-level-count { font-size: 12px; color: var(--colorNeutralForeground2); font-weight: 450; }
+.dg-level-short { display: none; }
+.dg-review {
+  border-block: 1px solid var(--colorNeutralStroke2); padding: 8px 6px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+}
+.dg-review > .dg-command { margin-right: auto; }
+.dg-review progress { accent-color: var(--colorBrandBackground); height: 7px; width: clamp(64px, 10vw, 166px); }
+.dg-review-actions { display: contents; }
+.dg-review-actions > .fui-Text:empty { display: none; }
+.dg-review-actions > .fui-Button { font-size: 13px; min-height: 30px; }
+.dg-level-tools, .dg-level-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dg-level-filters { margin-left: auto; }
+.dg-level-filters .fui-Dropdown { width: auto; min-width: 136px; min-height: 28px; }
+.dg-approval .dg-approval-split { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.dg-approval-split > div { min-width: 0; min-height: 0; }
+.dg-approval-inspector { overflow-wrap: anywhere; }
+.dg-approval-inspector .fui-Button { min-height: 28px; font-size: 13px; }
+.dg-approval-split > div:first-child > [role=grid] { flex: 1; min-height: 0; }
+.dg-approval-split > div:first-child > [role=grid] > div:nth-child(2) { flex: 1; min-height: 0; overflow: hidden; }
+@media (min-width: 761px) {
+  .digger-shell .dg-plans:has(.dg-approval-split), .dg-plan-body:has(.dg-approval-split) { height: 100%; }
+  .dg-plans .dg-approval-split {
+    flex: 1 0 200px; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch;
+  }
+  .dg-approval-inspector { overflow: auto; }
+  .dg-approval-inspector > div { box-sizing: border-box; min-height: 100%; }
+}
+@media (max-width: 990px) {
+  .dg-level-tabs .dg-level-short { display: inline; }
+  .dg-level-tabs .dg-level-name { display: none; }
+  .dg-level-tools .fui-Tab { padding: 6px; }
+  .dg-level-tools .fui-Tab__content { font-size: 13px; }
+  .dg-review .dg-command { gap: 6px; }
+  .dg-review-actions .fui-Button { padding-inline: 7px; font-size: 12px; }
+  .dg-approval-split > div:first-child [role=row] { padding-inline: 6px; column-gap: 4px; }
+
+}
+@media (max-height: 610px) {
+  .dg-plans .dg-approval { gap: 4px; }
+  .dg-approval .dg-level-tabs .fui-Tab, .dg-level-tools .fui-Tab { padding-block: 4px; min-height: 28px; }
+  .dg-review { padding-block: 4px; }
+  .dg-review-actions > .fui-Button { min-height: 28px; }
+}
+@media (max-width: 760px) {
+  .dg-approval .dg-approval-split { grid-template-columns: 1fr; }
+  .dg-approval-split > div:first-child { height: 300px; }
+}
+
+.dg-approval-title h3 { flex: 1 1 130px; overflow-wrap: anywhere; }
+.dg-approval-inspector .fui-Badge, .dg-approval-split .fui-Badge { font-size: 12px; line-height: 1.5; min-height: 20px; }
+.dg-approval .dg-approval-split .fui-Badge { border-color: transparent; }
+.dg-review-count { display: none; }
+.dg-node-actions { position: sticky; top: 0; z-index: 1; background: var(--colorNeutralBackground1); padding-block: 4px; }
+@media (max-width: 1120px) {
+  .dg-approval-split { --dg-level-total: 76px; }
+  .dg-review-total { display: none; }
+  .dg-review-count { display: inline; }
+  .dg-approval-split .dg-approval-title .fui-Badge { font-size: 11px; }
+}
