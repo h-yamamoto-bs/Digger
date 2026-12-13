@@ -1,0 +1,85 @@
+/* 集計の比較と、確認が要るファイルの入口を同じ画面に残す。 */
+.dg-page-heading { display: flex; gap: 16px; align-items: center; min-height: 36px; }
+.dg-page-heading h1, .dg-page-heading > div { flex: none; }
+.dg-page-heading > div { margin-left: auto; }
+.dg-page-heading .fui-Button { font-size: 13px; min-height: 32px; }
+.dg-source {
+  min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding-left: 14px;
+  border-left: 1px solid var(--dg-sep); font-size: 14px; line-height: 20px;
+}
+.dg-source svg { vertical-align: middle; margin: -2px 7px 0 0; }
+.dg-inventory { display: flex; align-items: center; gap: clamp(20px, 4vw, 84px); padding: 16px 0 14px; border-top: 1px solid var(--colorNeutralStroke2); }
+.dg-inventory > div { display: flex; align-items: baseline; white-space: nowrap; gap: 5px; font-size: 13px; color: var(--colorNeutralForeground2); }
+.dg-inventory strong { color: var(--colorNeutralForeground1); font-size: 21px; line-height: 1.4; font-weight: 570; margin-left: 6px; }
+.dg-inventory .fui-Button { font-size: 13px; margin-left: auto; white-space: nowrap; }
+.dg-breakdowns {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); background: var(--colorNeutralBackground1);
+  border: 1px solid var(--colorNeutralStroke2); border-radius: 8px; padding-block: 18px;
+}
+.dg-breakdowns > :not(:first-child) { border-left: 1px solid var(--colorNeutralStroke2); }
+.dg-breakdown, .dg-review-items { min-width: 0; padding-inline: clamp(14px, 1.6vw, 28px); }
+.dg-breakdowns h2 { margin-bottom: 12px; }
+.dg-breakdown-side { display: grid; align-content: start; gap: 26px; min-width: 0; }
+.dg-breakdown [role=table] { container-type: inline-size; }
+.digger-chart-row {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(64px, 1fr) 5.25rem;
+  column-gap: 14px; align-items: center; font-variant-numeric: tabular-nums;
+}
+.digger-chart-header { padding: 0 0 5px; color: var(--colorNeutralForeground3); font-size: 12px; }
+.digger-chart-item { height: 35px; border-top: 1px solid var(--colorNeutralStroke3); font-size: 13px; }
+.dg-breakdown .fui-Button { margin-top: 8px; font-size: 13px; color: var(--colorBrandForeground1); }
+.dg-chart-name { min-width: 0; }
+.dg-chart-name button {
+  cursor: pointer; display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0; max-width: 100%;
+  text-align: left; font: inherit; color: inherit; border: none; background: none;
+}
+.dg-chart-name button:hover { color: var(--colorBrandForeground1); text-decoration: underline; }
+.dg-chart-name button > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dg-chart-name button > svg { font-size: 18px; color: var(--colorNeutralForeground3); }
+.dg-chart-name .dg-ext { height: 24px; flex-basis: 20px; }
+.dg-chart-name .dg-ext svg { width: 18px; height: 22px; }
+.dg-chart-name .dg-ext span { font-size: 0; min-width: 10px; height: 5px; top: 12px; }
+.dg-count-cell { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 6ch; gap: 5px; text-align: end; }
+.digger-chart-bar { position: relative; height: 5px; border-radius: 3px; overflow: hidden; background: var(--colorNeutralBackground3); }
+.digger-chart-bar i { display: block; height: 100%; background: var(--colorBrandStroke1); border-radius: inherit; }
+.dg-review-items > div {
+  border-top: 1px solid var(--colorNeutralStroke3); display: flex; align-items: center; gap: 7px;
+  flex-wrap: wrap; padding-block: 6px; font-size: 13px; min-height: 28px;
+}
+.dg-review-items .fui-Button { min-height: 28px; margin-left: auto; }
+.dg-review-items strong { font-weight: 550; }
+.dg-review-items > div:first-of-type .fui-Button { color: var(--colorBrandForeground1); border-color: var(--colorBrandStroke2); }
+.dg-exceptions { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding: 14px 4px 24px; font-size: 13px; line-height: 1.65; }
+.dg-exceptions .fui-TableCell { font-size: 13px; }
+.dg-survey-files { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--colorNeutralStroke2); }
+.dg-survey-files > .fui-Button { justify-self: start; }
+.dg-survey-files :is(.fui-Input, .fui-Dropdown) { min-height: 30px; }
+@container (max-width: 300px) {
+  .digger-chart-row { grid-template-columns: minmax(0,1fr) minmax(58px, .7fr) 5rem; column-gap: 8px; }
+}
+@media (min-width: 1700px) {
+  .dg-survey { box-sizing: border-box; width: min(100%, 1680px); margin-inline: auto; }
+}
+@media (max-width: 1130px) {
+  .dg-page-heading > .dg-source + span { display: none; }
+  .dg-inventory { gap: 16px; padding-block: 10px; }
+  .dg-inventory strong { font-size: 18px; margin-inline-start: 1px; }
+}
+@media (max-width: 995px) {
+  .dg-breakdowns { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .dg-breakdowns > .dg-breakdown-side {
+    grid-row: 1; grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr;
+    gap: 0; margin-bottom: 16px; border-left: 0; border-bottom: 1px solid var(--colorNeutralStroke2); padding-bottom: 16px;
+  }
+  .dg-breakdown-side > :nth-child(2) { border-left: 1px solid var(--colorNeutralStroke2); }
+  .dg-inventory { flex-wrap: wrap; }
+  .dg-inventory > div { gap: 4px; display: block; }
+  .dg-inventory > div > span { display: block; }
+  .dg-inventory > div strong { margin: 0 3px 0 0; }
+  .dg-page-heading { gap: 8px; }
+}
+@media (max-width: 720px) {
+  .dg-page-heading { flex-wrap: wrap; }
+  .dg-page-heading > div { flex: 1 1 320px; }
+  .dg-exceptions, .dg-breakdowns, .dg-breakdowns > .dg-breakdown-side { grid-template-columns: 1fr; gap: 18px; }
+}
