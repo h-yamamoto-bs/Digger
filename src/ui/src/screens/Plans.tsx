@@ -2420,7 +2420,7 @@ export function PlansScreen() {
         <PlanStart disabled={act.busy || !!lockKind || !!anyJob} onPropose={() => void propose("default")}
           onCompare={() => void propose("all")} onManual={() => setManual(true)}>
           <PlanMethod label="外部 AI に整理案を依頼する" icon={<ArrowExportRegular aria-hidden />}
-            hint="Claude などへ渡す資料を作り、返答を検査します。自動送信はありません。"
+            hint="Microsoft Copilot に渡す資料を作り、返答を検査します。自動送信はありません。"
             disabled={act.busy || !!anyJob} onClick={() => setAiOpen(true)} />
         </PlanStart>
       ) : (
