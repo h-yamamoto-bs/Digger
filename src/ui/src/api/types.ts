@@ -198,6 +198,8 @@ export interface GroupItem {
   evidence_text: string;
   reps: GroupRep[];
   reclaimable_bytes?: number;
+  output_mode?: "all" | "latest" | "keep";
+  latest_path?: string;
   /** 既存のまとまりを広げる候補（採用するとそのまとまりに合流する） */
   extends?: { gkey: string; name: string; added?: number } | null;
 }
@@ -240,6 +242,13 @@ export interface OverrideItem {
 }
 
 export interface GroupDetail extends GroupItem {
+  output?: {
+    mode: "pending" | "keep" | "latest" | "all";
+    token: string;
+    reason: string | null;
+    latest_path: string | null;
+    older_count: number;
+  } | null;
   evidence: unknown;
   members: GroupMember[];
   member_total: number;
@@ -259,6 +268,14 @@ export interface KindSummary {
 }
 
 export interface GroupSummary {
+  output?: Record<"dup" | "series", {
+    token: string;
+    total: number;
+    eligible: number;
+    chosen: number;
+    older_count: number;
+  }>;
+  output_estimate?: number;
   kinds: Record<string, KindSummary>;
   file_count: number;
   noise_count: number;
@@ -492,6 +509,7 @@ export interface ExecDefaults {
 }
 
 export interface Preflight {
+  scope_total?: number | null;
   selected_folders?: string[];
   execution_id: number;
   kind: string;
@@ -625,6 +643,7 @@ export interface ExecBrief {
   undo_of: number | null;
   by_status: Record<string, number> | null;
   files_done: number | null;
+  scope_total?: number | null;
   files_done_recorded?: number | null;
   /** 落ちた実行の「途中」の操作が実物でどこまで進んでいるか（L3） */
   interrupted_check?: { doing: number; done: number; half: number; not_done: number; failed: number } | null;
@@ -678,6 +697,7 @@ export interface TrashDupsPreview
     sha256: string;
     rep: string;
     rep_file_id?: number;
+    latest_protected?: boolean;
     rep_mtime?: string | null;
     copies: string[];
     copy_items?: { file_id: number; rel_path: string; size: number; mtime?: string | null }[];

@@ -7,6 +7,7 @@ import { ErrorBar, InfoBar, useAction, useCommon } from "../components/common";
 import { bytes, cleanPathInput, dt, execTitle, n } from "../lib/format";
 import { samePlan, useApp } from "../store";
 import { FolderIcon } from "../components/FileIcons";
+import { OutputRatio, planTotal } from "../components/OutputRatio";
 import { FolderOutput } from "./FolderOutput";
 import { DeleteSessionDialog } from "./Home";
 import { NamingKit } from "./planParts";
@@ -56,6 +57,7 @@ function FolderExport({ onDone }: { onDone: () => void }) {
         </div>
         {selection ? (
           <>
+            {plan && <OutputRatio label="選択した出力範囲" total={planTotal(plan)} included={count} />}
             <Button appearance="subtle" onClick={() => go("plans")}>選択を変更</Button>
             <Button appearance="primary" icon={<ArrowExportRegular />} disabled={!plan || busy || !count}
               onClick={() => { if (plan) setDialog({ plan, folders }); }}>選択を出力（{n(count)} 件）</Button>

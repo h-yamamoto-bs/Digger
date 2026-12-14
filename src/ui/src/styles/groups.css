@@ -1,6 +1,55 @@
 /* 分類の切り替えと絞り込みを固定し、一覧と詳細は独立してスクロールする。 */
+.dg-choice, .dg-choice-links { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.dg-choice, .dg-survey-choices {
+  background: var(--colorNeutralBackground2); border: 1px solid var(--colorNeutralStroke2);
+  padding: 12px 14px; border-radius: 7px; line-height: 1.5;
+}
+.dg-choice .dg-command, .dg-choice-links .dg-command, .dg-command.dg-choice-bulk {
+  flex-wrap: wrap; gap: 6px 9px;
+}
+.dg-choice small, .dg-choice-links small, .dg-choice-bulk small {
+  color: var(--colorNeutralForeground2); font-size: 12px; line-height: 1.6;
+}
+.dg-choice .fui-Button[aria-pressed="true"] {
+  background: var(--colorBrandBackground2); border-color: var(--colorBrandStroke1);
+  color: var(--colorBrandForeground1); font-weight: 600;
+}
+.dg-choice-mark { margin-right: 7px; color: var(--colorBrandForeground1); }
+.dg-latest-file { overflow-wrap: anywhere; font-size: 13px; }
+.dg-command.dg-choice-bulk {
+  padding: 6px 12px; background: var(--colorNeutralBackground2); font-size: 13px; border-radius: 5px;
+}
+.dg-choice-bulk strong { color: var(--colorBrandForeground1); font-variant-numeric: tabular-nums; }
+.dg-survey-choices {
+  display: grid; align-items: center; gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 29%); background: var(--colorNeutralBackground1);
+}
+@media (max-width: 790px) {
+  .dg-survey-choices { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 560px) {
+  .digger-shell .dg-survey { gap: 9px; padding-block: 9px; }
+  .dg-survey-choices { padding: 6px 10px; }
+  .dg-choice-links { gap: 4px; }
+  .dg-survey .dg-inventory, .dg-survey .dg-breakdowns { padding-block: 8px; }
+}
 .digger-shell .dg-groups:has(.dg-group-browser) {
   height: 100%; box-sizing: border-box; gap: 10px; padding-block: 12px;
+}
+/* 版を選び直したとき、同じ画面で全体の出力件数と割合も確かめられるようにする。 */
+.dg-groups .dg-page-heading .dg-output-ratio {
+  display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center;
+  font-size: 12px; padding: 5px 10px;
+}
+.dg-groups .dg-page-heading .dg-ratio-row { gap: 5px; }
+.dg-groups .dg-page-heading .dg-ratio-row b { min-width: auto; }
+.dg-groups .dg-page-heading :is(.dg-ratio-track, .dg-ratio-heading span) { display: none; }
+@media (max-width: 1380px) {
+  .dg-groups .dg-page-heading:has(.dg-output-ratio) > span { display: none; }
+}
+@media (max-width: 1090px) {
+  .dg-groups .dg-page-heading { flex-wrap: wrap; row-gap: 3px; }
+  .dg-groups .dg-page-heading .dg-output-ratio { flex: 1 1 100%; order: 1; padding-block: 2px; }
 }
 .dg-groups .dg-kinds {
   display: grid; grid-template-columns: repeat(8,minmax(0,1fr));
@@ -53,7 +102,14 @@
 @media (max-height: 600px) {
   .digger-shell .dg-groups:has(.dg-group-browser), .dg-groups .dg-group-browser { gap: 6px; padding-block: 3px; }
   .dg-kinds .fui-Tab { padding-block: 4px; }
-  .dg-groups .dg-group-browser { min-height: 206px; }
+  .dg-groups .dg-group-browser { min-height: 166px; }
+  .dg-groups-split .dg-group-panel { gap: 6px; padding: 7px 9px; }
+  .dg-group-panel .dg-choice { gap: 4px; padding: 6px 9px; }
+  .dg-command.dg-choice-bulk { padding-block: 2px; }
+}
+@media (max-height: 490px) {
+  .dg-kinds .fui-Tab { min-height: 30px; }
+  .dg-kinds .fui-Tab small { display: none; }
 }
 @media (max-width: 770px) {
   .dg-groups .dg-kinds { grid-template-columns: repeat(4, minmax(0,1fr)); }

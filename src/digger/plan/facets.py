@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .. import retention
 from ..ledger import current_generation, loads
 
 AXES = ("group", "case", "series", "template", "term", "kind", "fy", "year", "orig1")
@@ -58,6 +59,7 @@ KIND_ORDER = ["文書", "表計算", "発表資料", "PDF", "メール", "画像
 
 # 計画に入れず元の場所に残す理由（action = leave）
 LEAVE_LABELS = {
+    "older_version": "「最新だけ残す」で出力から外した旧版（元の場所に残します）",
     "noise_system": "システム系のファイル（隔離の対象。整理案には入れません）",
     "noise_temp": "一時ファイル・自動生成のファイル",
     "link": "ショートカットやリンク（たどらない）",
@@ -67,8 +69,10 @@ LEAVE_LABELS = {
 }
 
 
-def leave_code(noise: str | None, reason: str | None, dev: bool = False) -> str:
+def leave_code(noise: str | None, reason: str | None, dev: bool = False, source: str | None = None) -> str:
     """整理案に入れないファイルの理由コード（整理案の一覧・事前確認・対応表で同じものを使う）。"""
+    if source == "older_version":
+        return "older_version"
     if noise == "system":
         return "noise_system"
     if noise:
@@ -392,6 +396,10 @@ def load(conn: sqlite3.Connection, settings: dict[str, Any], *, all_members: boo
     series_excluded: set[int] = set()
     groups, _by_id, unapplied = _load_groups(conn, key_to_id, body_key, series_excluded)
 
+    for fid in retention.excluded(conn):
+        if fid in files and files[fid].action == "place":
+            files[fid].action, files[fid].leave_reason = "leave", "older_version"
+
     # 完全重複：配置できる構成員のうち代表（role=rep を優先、無ければ浅いパス・古い更新）だけを置く（設計 6.1）
     for (kind, _gk), g in groups.items():
         if kind != "dup":
@@ -425,6 +433,8 @@ def load(conn: sqlite3.Connection, settings: dict[str, Any], *, all_members: boo
                 "evidence": _evidence_text(g["evidence"])[:3], "strength": _strength(g["evidence"]),
                 "size": len(members),
             }
+            if axis == "template" and isinstance(g["evidence"], dict):
+                ginfo[(axis, value)]["same_layout"] = bool(g["evidence"].get("same_layout"))
             for fid in members:
                 ev = g["members"][fid]
                 rank = _case_rank(ev) if axis == "case" else 0

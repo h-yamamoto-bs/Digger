@@ -244,6 +244,7 @@ def _why_text(r: sqlite3.Row, why: dict[str, Any] | None) -> str | None:
 
 def _item_out(r: sqlite3.Row, why: dict[str, Any] | None = None) -> dict[str, Any]:
     unan = unanalyzed_reason(r["state"], r["reason"], r["xs"]) if not r["noise"] else None
+    left = leave_code(r["noise"], r["reason"], r["source"] != "personal", r["source"]) if r["action"] == "leave" else None
     return {
         "file_id": r["file_id"], "rel_path": r["rel_path"], "name": r["name"], "ext": r["ext"], "size": r["size"],
         "mtime": ns_to_iso(r["mtime_ns"]), "dest_name": r["dest_name"],
@@ -252,7 +253,7 @@ def _item_out(r: sqlite3.Row, why: dict[str, Any] | None = None) -> dict[str, An
         "renamed": r["dest_name"] != r["name"], "unanalyzed_reason": unan,
         "needs_check": r["source"] == "check",
         "placed_without_text": unan is not None,
-        "leave_reason": r["leave_reason"] if "leave_reason" in r.keys() else None,
+        "leave_reason": left, "leave_reason_text": LEAVE_LABELS.get(left, left) if left else None,
         "why_here": _why_text(r, why),
     }
 
@@ -443,14 +444,7 @@ def plan_unplaced(conn: sqlite3.Connection, plan_id: int, action: str, offset: i
     rows = conn.execute(f"""SELECT i.*, f.rel_path, f.name, f.ext, f.size, f.mtime_ns, f.state, f.reason, f.noise,
                                    e.status AS xs, n.rel_path AS node_path {base} ORDER BY f.rel_path LIMIT ? OFFSET ?""",
                         (plan_id, action, limit, offset)).fetchall()
-    items = []
-    for r in rows:
-        d = _item_out(r)
-        if action == "leave":
-            code = leave_code(r["noise"], r["reason"], r["source"] != "personal")
-            d["leave_reason"] = code
-            d["leave_reason_text"] = LEAVE_LABELS.get(code, code)
-        items.append(d)
+    items = [_item_out(r) for r in rows]
     _attach_dup_reps(conn, items)
     return {"plan_id": plan_id, "action": action, "total": total, "offset": offset, "limit": limit, "items": items}
 

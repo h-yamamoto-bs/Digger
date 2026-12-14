@@ -525,6 +525,15 @@ def _with_check(ctx: Context, make: Callable[[], int], progress: Any = None) -> 
 def _check_authorized(conn: Any, ex: Any, opts: dict) -> None:
     """重複の写しのごみ箱送り・完全削除は、利用者の確認（件数の一致）と対象一覧の確定を通ったものだけを動かす。
     どの入口（execute / quarantine / trash_dups / CLI）から来ても、ここで確かめる。続きのときも同じ。"""
+    if conn.execute("""SELECT 1 FROM ops o JOIN group_decisions d ON d.gkey=o.sha256
+                       WHERE d.kind='dup' AND d.mode='keep' AND o.execution_id=?
+                         AND o.status IN ('planned','doing') LIMIT 1""", (ex["id"],)).fetchone():
+        raise ApiError("target_list_changed", "「削除しない」に変わった組があります。対象を選び直してください")
+    if conn.execute("""SELECT 1 FROM ops o JOIN files f ON f.id=o.file_id
+                       JOIN group_decisions d ON d.latest_sha=o.sha256 AND d.latest_path=f.rel_path
+                       WHERE d.kind='series' AND d.mode='latest' AND o.execution_id=?
+                         AND o.status IN ('planned','doing') LIMIT 1""", (ex["id"],)).fetchone():
+        raise ApiError("target_list_changed", "「最新だけ残す」で選んだ版が含まれています。対象を選び直してください")
     auth = opts.get("authorization") or {}
     if not auth or auth.get("mode") != ex["mode"]:
         n = dups.planned_count(conn, int(ex["id"]))
@@ -658,6 +667,29 @@ def execution_defaults(ctx: Context, params: dict) -> dict:
             "trash_available": fsops.trash_support(root)[0]}
 
 
+def output_count(ctx: Context, params: dict) -> dict:
+    """原本を調べ直す前の出力予定。除外に伴い外れる同じ内容の資料も事前確認と同じく数える。"""
+    from ..plan import store
+    ctx.require()
+    pid = _int(params, "plan_id", required=True)
+    assert pid is not None
+    plan = store.get_plan(ctx.conn, pid)
+    store.require_fresh(ctx.conn, plan)
+    if _str(params, "plan_version", required=True) != plan["updated_at"]:
+        raise ApiError("plan_changed", "整理案が変わりました。選択し直してください")
+    mode = _str(params, "mode", required=True)
+    if mode not in preflight.MODES:
+        raise ApiError("bad_params", "出力方法を選び直してください")
+    options = preflight.parse_options(params.get("options"))
+    ids = set(preflight.parse_file_ids(params.get("exclude_file_ids"), "exclude_file_ids"))
+    cands = preflight.exclusion_candidates(ctx.conn, pid)
+    same = preflight.exclusion_effect(cands, ids)["same_content"]
+    copies = mode == "move" or options["dup_policy"] == "keep_all"
+    included = sum(1 for fid, (_, action) in cands.items() if (copies or action == "place")
+                   and fid not in ids and fid not in same)
+    return {"included": included}
+
+
 def preflight_api(ctx: Context, params: dict) -> dict:
     ctx.require()
     _no_exec_job(ctx)
@@ -721,6 +753,7 @@ def _brief(ctx: Context, r: Any) -> dict:
     return {"id": r["id"], "kind": r["kind"], "mode": r["mode"], "plan_id": r["plan_id"], "dest_root": r["dest_root"],
             "status": st, "started_at": r["started_at"], "finished_at": r["finished_at"],
             "undo_of": o.get("undo_of"), "by_status": s.get("by_status"), "files_done": files_done,
+            "scope_total": o.get("scope_total"),
             "files_done_recorded": k["files"]["done"], "interrupted_check": chk,
             "dirs_done": k["dirs"]["done"], "extras_done": k["extras"]["done"], "by_kind": k,
             "pending_undo": undo.blocking_undo(ctx.conn, int(r["id"])) if r["kind"] != "undo" else None,
@@ -827,8 +860,12 @@ def _preflight_quarantine(ctx: Context, params: dict, progress: Any) -> dict:
 def trash_dups_preview(ctx: Context, params: dict) -> dict:
     ctx.require()
     offset, limit = _page(params)
+    gid = _int(params, "group_id")
+    sha = _str(params, "sha256", required=gid is not None)
+    if sha and gid is None:
+        raise ApiError("bad_params", "重複の組を指定してください")
     d = dups.preview(ctx.conn, ctx.root, offset, limit, _str(params, "q", max_len=1000) or "",
-                     _str(params, "sort") or "id")
+                     _str(params, "sort") or "id", gid, sha)
     d["execution_blocked"] = bool(ctx.root_risks())
     return d
 
@@ -993,6 +1030,7 @@ def public_options(opts: dict | None) -> dict:
 
 
 METHODS: dict[str, Callable] = {
+    "output_count": output_count,
     "execution_defaults": execution_defaults, "preflight": preflight_api, "mapping_preview": mapping_preview,
     "execution_list": execution_list, "execution_detail": execution_detail, "execution_discard": execution_discard,
     "mapping_export": mapping_export, "quarantine_preview": quarantine_preview, "quarantine_plan": quarantine_plan,

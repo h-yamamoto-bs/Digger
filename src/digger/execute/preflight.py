@@ -359,7 +359,7 @@ def organize(conn: sqlite3.Connection, root: str, plan_id: int, mode: str, dest_
         args = dict(file_id=it["file_id"], size=it["size"], sha256=it["sha256"], src_mtime_ns=it["mtime_ns"],
                     src_ident=platform_fs.ident_from_key(it["file_key"]))
         if act == "leave":
-            code = leave_code(it["noise"], it["reason"], it["source"] != "personal")
+            code = leave_code(it["noise"], it["reason"], it["source"] != "personal", it["source"])
             file_ops.append((op_kind, src, None, "skipped", code, args))
             continue
         if it["file_id"] in exclude:
@@ -440,7 +440,8 @@ def organize(conn: sqlite3.Connection, root: str, plan_id: int, mode: str, dest_
                          "取り消しで元に戻せますが、ほかの人やアプリが元の場所を参照している場合は使えなくなります"})
 
     discard_planned(conn, plan_id, "organize")
-    ex_opts = {**opts, "selected_folders": branches, "plan_updated_at": p["updated_at"], "same_volume": same_vol, "root": root,
+    ex_opts = {**opts, "scope_total": len(items), "selected_folders": branches,
+               "plan_updated_at": p["updated_at"], "same_volume": same_vol, "root": root,
                "required_bytes": required, "free_bytes": free, "warnings": warnings, "blockers": blockers,
                "generation": conn.execute("SELECT value FROM meta WHERE key='scan_generation'").fetchone()[0],
                "long_path_count": len(long_paths), "exclude_file_ids": sorted(exclude),
@@ -502,6 +503,7 @@ def describe(conn: sqlite3.Connection, eid: int) -> dict[str, Any]:
         "plan_id": ex["plan_id"], "status": ex["status"], "options": {k2: opts.get(k2) for k2 in OPTION_DEFAULTS},
         "same_volume": opts.get("same_volume"),
         "selected_folders": opts.get("selected_folders", []),
+        "scope_total": opts.get("scope_total"),
         "files_planned": planned_files, "bytes_planned": planned_bytes,
         "dirs_to_create": sum(r["n"] for r in rows if r["op"] == "mkdir"),
         "dirs_to_remove": sum(r["n"] for r in rows if r["op"] == "rmdir"),

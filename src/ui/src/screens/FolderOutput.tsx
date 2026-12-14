@@ -7,6 +7,7 @@ import { ErrorBar, InfoBar, useAction, useCommon } from "../components/common";
 import { n, bytes, cleanPathInput } from "../lib/format";
 import { useApp } from "../store";
 import { AckDetail, runExec, runPreflight } from "./Execute";
+import { OutputRatio, planTotal } from "../components/OutputRatio";
 
 const modes = [
   { key: "zip", title: "ZIP 保存", text: "1つに圧縮", icon: <ArchiveRegular /> },
@@ -27,6 +28,7 @@ export function FolderOutput({ plan, folders, checks, onClose, onChanged }: {
   const [ack, setAck] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [done, setDone] = useState<string>();
+  const [completed, setCompleted] = useState<number>();
   const [incomplete, setIncomplete] = useState(false);
   const stage = useApp((x) => x.setStage);
   const job = useApp((x) => x.job);
@@ -70,6 +72,7 @@ export function FolderOutput({ plan, folders, checks, onClose, onChanged }: {
     if (r?.ok) {
       const actual = await act.run(() => call<ExecDetail>("execution_detail", { execution_id: pf.execution_id }));
       const partial = actual?.status !== "done" || actual.files_done !== count;
+      if (actual?.files_done != null) setCompleted(actual.files_done);
       setIncomplete(partial);
       const message = actual && actual.files_done != null
         ? `${n(actual.files_done)} / ${n(count)} 件を${title}しました。保存先　${pf.dest_root}`
@@ -94,10 +97,14 @@ export function FolderOutput({ plan, folders, checks, onClose, onChanged }: {
         <DialogTitle>選択したフォルダを出力</DialogTitle>
         <DialogContent>
           <div className={s.col + " dg-output-options"}>
-            <div className="dg-scope">
-              <strong>{n(folders.length)} フォルダ　{n(count)} 件</strong>
-              <div>{folders.map(f => <div key={f.id}>{f.rel_path}　{n(f.desc_files)} 件</div>)}</div>
-              <small>親からの階層を保ち、配下のファイルを含めます。重複の写しは元に残します。</small>
+            <div className="dg-output-summary">
+              <div className="dg-scope">
+                <strong>{n(folders.length)} フォルダ　{n(count)} 件</strong>
+                <div>{folders.map(f => <div key={f.id}>{f.rel_path}　{n(f.desc_files)} 件</div>)}</div>
+                <small>親からの階層を保ち、配下のファイルを含めます。重複の写しは元に残します。</small>
+              </div>
+              {(!done || completed != null) && <OutputRatio label={done ? "出力結果" : pf ? "事前確認の結果" : "選択した出力範囲"}
+                total={pf?.scope_total ?? planTotal(plan)} included={completed ?? pf?.files_planned ?? count} done={!!done} />}
             </div>
             {done ? <InfoBar intent={incomplete ? "warning" : "success"}>{done}</InfoBar> : <>
               {defs?.execution_blocked && <InfoBar intent="warning">{defs.root_risks.map(x => x.message).join("。")}</InfoBar>}

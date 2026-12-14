@@ -64,6 +64,7 @@ import { AxesEditor, NamingKit, NodePicker, RejectDialog } from "./planParts";
 
 import { AiPlanDialog } from "./AiPlanDialog";
 import { FolderOutput } from "./FolderOutput";
+import { OutputRatio, planTotal } from "../components/OutputRatio";
 import { PlanMethod, PlanStart } from "./PlanStart";
 import { DuplicateReview } from "./DuplicateReview";
 import { scanAndAnalyze } from "./Survey";
@@ -1321,6 +1322,8 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
     onChanged?.("cancelled" in res ? "配置変更を止めました。整理案は変わっていません。" :
       `「${res.value.target_path}」に ${n(res.value.moved)} 件をまとめて配置しました。原本は動いていません。`);
   };
+  const outputRatio = <OutputRatio label={scope.length ? "選択した出力範囲" : "整理案全体の出力"}
+    total={planTotal(plan)} included={scope.length ? count : plan.items.place} />;
   const tree = (
     <div className={compact ? st.tree : "digger-explorer-sidebar"}>
       {!compact && <div className="dg-tree-head">
@@ -1367,7 +1370,9 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
         </button>
       </div>}
       </div>
-      {!compact && <div className="dg-folder-export">
+      {!compact && <div className="dg-export-footer">
+        {outputRatio}
+        <div className="dg-folder-export">
         <Button appearance={scope.length ? "primary" : "secondary"} icon={<ArrowExportRegular />}
           title="選んだフォルダを下の階層も含めて出力します" disabled={!count || plan.stale || locked} onClick={() => setOutput(true)}>
           {scope.length ? `選択を出力（${n(count)} 件）` : "選択を出力"}
@@ -1377,6 +1382,7 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
           <span className="dg-long-label">{n(scope.length)} フォルダを</span>解除
         </Button> :
           <span>ZIP 保存・コピー・移動</span>}
+        </div>
       </div>}
     </div>
   );
@@ -1429,6 +1435,7 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
               icon={dense ? <TextBulletListSquareRegular /> : <ListRegular />}
               onClick={() => setDense(!dense)}>{dense ? "詳細表示" : "コンパクト"}</Button>
           </div>
+          {outputRatio}
           {!scoped && picked.size > 0 && <div className="dg-batch">
             <strong aria-live="polite">ファイルを {n(picked.size)} 件選択中</strong>
             <Button size="small" appearance="subtle" onClick={() => setPicked(new Map())}>選択解除</Button>

@@ -41,6 +41,7 @@ STYLE_LABELS = {"external": "外部 AI の整理案", "work": "業務を先に�
 STYLE_LEVEL = "@"          # levels_json の先頭がこれで始まる整理案は、この組み立て方で作る（"@work" など）
 
 AXIS_LABELS = {
+    "forms": "様式別", "template": "同じ様式",
     "area": "業務の分野", "unit": "業務の中のまとまり", "case": "番号・名称", "series": "版違い", "doctype": "文書の種類",
     "fy": "年度", "misc": "その他の業務", "unsorted": "未整理", "personal": "個人の資料", "person": "持ち主",
     "system": "システム・開発用", "loose": "元の置き場", "rest": "その他", "cases": "案件", "party": "相手先",
@@ -538,6 +539,7 @@ class Composer:
         self.untidy = tree             # 仕上げ前の道筋（確かめる用）
         tree = self._finish_names(tree)
         tree = self._one_place_per_name(tree)
+        self._gather_forms(tree)
         tree = self._forced_split_after(tree)
         tree = self._apply_rules(tree)
         self.used |= {self.forced_rule[k] for k in self.split_done if k in self.forced_rule}
@@ -592,6 +594,86 @@ class Composer:
                            "year_sources": dict(Counter(self.year_src[fid] for fid in tree if fid in self.year_src))},
                     leave=dict(self.leave), unsure=unsure,
                     why_here=why_here, records=records, tags=file_tags)
+
+    def _gather_forms(self, tree: dict[int, Path]) -> None:
+        """年度・案件の振り分けの後で、記入内容の違う同じ様式を一か所に置く。
+
+        手で指定した配置は後から適用する。系列・定期記録の一部だけを動かさず、
+        個人の資料やプログラム用のフォルダを横断しない。
+        """
+        related: dict[tuple[str, str], set[str]] = defaultdict(set)
+        by_form: dict[str, list[int]] = defaultdict(list)
+        for fid, path in tree.items():
+            f = self.u.files[fid]
+            form = f.values.get("template", NONE)
+            m = self.mats[fid]
+            if m.system or m.origin in ("facet", "path") or (m.project and m.project[0].startswith("u:")) or any(
+                    x in self.user_nodes or x[0] in ("personal", "system") for x in path):
+                form = NONE
+            for axis in ("series", "record"):
+                key = f.values.get(axis, NONE)
+                if key != NONE:
+                    related[axis, key].add(form)
+            if form != NONE:
+                by_form[form].append(fid)
+        # 既に同じ場所でも、複数の様式が混じっていればそれぞれを区別する。
+        forms_at: dict[Path, set[str]] = defaultdict(set)
+        for form, members in by_form.items():
+            group = self.u.groups.get(("template", form), {})
+            if len(members) >= 2 and (group.get("status") == "confirmed" or group.get("same_layout")):
+                for fid in members:
+                    forms_at[tree[fid]].add(form)
+        for form, members in by_form.items():
+            leaf = ("template", form)
+            group = self.u.groups.get(leaf, {})
+            # 見出しの部分一致や、空欄のひな形との類似だけでは案件を分断しない。
+            # 利用者が確定した様式と、欄の配置まで一致した様式を優先する。
+            if group.get("status") != "confirmed" and not group.get("same_layout"):
+                continue
+            ids = [fid for fid in members if all(
+                len(related.get((axis, self.u.files[fid].values.get(axis, NONE)), ())) <= 1
+                for axis in ("series", "record"))]
+            if len(ids) < 2:
+                continue
+            paths = {tree[fid] for fid in ids}
+            if (len(paths) == 1 and tree[ids[0]][0][0] not in ("unsorted", "misc")
+                    and len(forms_at[tree[ids[0]]]) <= 1):
+                continue  # 既に同じ場所。自動で小さな階層を増やさない
+            pinned = {x for path in paths for x in path if x[0] in ("case", "party")}
+            if group.get("status") != "confirmed" and len(pinned) == 1:
+                continue  # 一部だけが特定の案件・相手先に結び付くときは、その根拠を優先する
+            label = self.u.label(*leaf).removesuffix("（同じ様式）").strip() or "同じ様式の書類"
+            # 共通の業務や部署は残す。複数の年度・案件にまたがる組を一社だけの下には置かない。
+            common = list(tree[ids[0]][:2])
+            if len(paths) == 1 and len(forms_at[tree[ids[0]]]) > 1:
+                common = common[:1]  # 混在していた分類名を重ねず、同じ親の下に様式を並べる
+            for fid in ids[1:]:
+                while common and tuple(common) != tree[fid][:len(common)]:
+                    common.pop()
+            if common and common[0][0] in ("unsorted", "misc", "hold", "rest"):
+                common.clear()
+            while common and (common[-1][0] in ("hold", "rest", "misc") or
+                              M.fold(self._seg_text(common[-1])) == M.fold(label)):
+                common.pop()
+            if not common and self.choices["year"] == "top":
+                top = ("fy", "shared")
+                self.labels[top] = "年度共通の様式"
+                self.why[top] = "複数の年度や年度不明の書類を、様式ごとにまとめました"
+                common.append(top)
+            if not common:
+                top = ("forms", "_")
+                self.labels[top] = "様式別"
+                self.why[top] = "案件や年度をまたぐ書類を、共通の様式ごとにまとめました"
+                common.append(top)
+            target = (*common, leaf)
+            self.labels[leaf] = label
+            self.why[leaf] = f"同じ様式の「{label}」を一緒に置きました。記入内容が違う書類はそれぞれ残します"
+            mixed = len({x for fid in ids for x in tree[fid] if x[0] in ("case", "party") and x not in common}) > 1
+            for fid in ids:
+                tree[fid] = target
+                if mixed:
+                    self.unsure[fid] = "同じ様式ですが、複数の案件や相手先の書類を含むため"
+                    self.unsure_at[fid] = target
 
     def _leave_personal(self, place: dict[int, list[tuple[str, str]]]) -> None:
         """個人のフォルダの資料は、主題・票・案件で業務の側に寄せたものも含めて元の場所に残す（Codex 第 2 回 2 章）。"""
@@ -954,6 +1036,8 @@ class Composer:
         m = self.mats[fid]
         f = self.u.files[fid]
         axes = [ax for ax, _v in path]
+        if path[-1][0] == "template" and path[-1] in self.why:
+            return self.why[path[-1]] + ("。案件や相手先を確認してください" if unsure else "")
         if unsure:
             # 「確からしさが低いため、ここに置いた」と読める理屈の逆転を避け、置いたうえで確かめてもらう（N5）
             clause = re.sub(r"ため$", "", unsure)
@@ -3130,7 +3214,8 @@ def layout_from_plan(u: Universe, plan: Plan, style: str, rules: list[dict], use
     rep_path: dict[int, Path] = {}
     for f in sorted(u.files.values(), key=lambda x: x.rel_path):
         if f.action == "leave":
-            items[f.id] = {"node_key": None, "dest_name": f.name, "action": "leave", "source": "auto"}
+            items[f.id] = {"node_key": None, "dest_name": f.name, "action": "leave",
+                           "source": "older_version" if f.leave_reason == "older_version" else "auto"}
             continue
         mv = manual.get(f.id)
         if f.action == "dup_copy":

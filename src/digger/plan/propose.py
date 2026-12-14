@@ -255,7 +255,8 @@ def build_layout(u: Universe, levels: list[str], rules: list[dict]) -> Layout:
     items: dict[int, dict] = {}
     for f in sorted(u.files.values(), key=lambda x: x.rel_path):
         if f.action == "leave":
-            items[f.id] = {"node_key": None, "dest_name": f.name, "action": "leave", "source": "auto"}
+            items[f.id] = {"node_key": None, "dest_name": f.name, "action": "leave",
+                           "source": "older_version" if f.leave_reason == "older_version" else "auto"}
             continue
         mv = rm["moves"].get(f.file_key)
         if mv:

@@ -5,6 +5,7 @@
 @import "./styles/survey.css";
 @import "./styles/groups.css";
 @import "./styles/output.css";
+@import "./styles/ratio.css";
 
 /* 行の高さは仮想スクロールと共通。文字を拡大しても操作列と見出しは動かさない。 */
 :root[data-large] [role=grid] [role=rowgroup] {
