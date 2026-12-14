@@ -3,13 +3,13 @@ setlocal
 chcp 65001 >nul
 pushd "%~dp0" || exit /b 1
 if defined PYTHON (
-  "%PYTHON%" -I -X utf8 claude-prototype\scripts\start.py %*
+  "%PYTHON%" -I -X utf8 src\scripts\start.py %*
 ) else (
   where py >nul 2>nul
   if errorlevel 1 (
-    python -I -X utf8 claude-prototype\scripts\start.py %*
+    python -I -X utf8 src\scripts\start.py %*
   ) else (
-    py -3 -I -X utf8 claude-prototype\scripts\start.py %*
+    py -3 -I -X utf8 src\scripts\start.py %*
   )
 )
 set "RC=%ERRORLEVEL%"

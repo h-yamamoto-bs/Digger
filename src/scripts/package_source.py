@@ -8,8 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "claude-prototype"
+APP = Path(__file__).resolve().parents[1]
+ROOT = APP.parent
 FILES = (
     "requirements.txt", "scripts/start.py", "THIRD_PARTY_LICENSES.md", "docs/QUICKSTART.md",
     "digger/ledger/schema.sql", "digger/web/index.html", "digger/web/assets/digger.js",
@@ -39,15 +39,15 @@ ZIP 全体を展開してください。Python 3.11 以上のある PC で起動
 起動後は「フォルダを選択」で調査する場所を指定し、「開始」を押します。
 「整理案」から外部 AI 用の資料とプロンプトを書き出し、返答を検査して取り込むこともできます。
 自動送信はありません。ファイル名や本文の頻出語などを共有してよいか、渡す前に確認してください。
-詳しい手順は [使い方](claude-prototype/docs/QUICKSTART.md) にあります。
+詳しい手順は [使い方](src/docs/QUICKSTART.md) にあります。
 
 ## この ZIP に含まれるもの
 
 実行用のソース、構築済みの画面、画面のソース、依存関係の定義と説明書を収録しています。
 開発用のテスト、調査記録、辞書本体、仮想環境は含みません。
-画面を自分で変更する場合だけ、claude-prototype/ui で `npm ci` と `npm run build` を実行します。
+画面を自分で変更する場合だけ、src/ui で `npm ci` と `npm run build` を実行します。
 
-Digger 本体のライセンスは未設定です。[第三者のソフトウェア](claude-prototype/THIRD_PARTY_LICENSES.md) も参照してください。
+Digger 本体のライセンスは未設定です。[第三者のソフトウェア](src/THIRD_PARTY_LICENSES.md) も参照してください。
 """
 
 
