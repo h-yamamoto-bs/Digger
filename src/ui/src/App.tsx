@@ -22,7 +22,7 @@ import {
   WarningRegular,
 } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
-import { call, ready, userMessage } from "./api/client";
+import { call, ready, userMessage, views } from "./api/client";
 import { DiggerMark } from "./components/FileIcons";
 import { DisplaySettings, useDisplay } from "./components/DisplaySettings";
 import { ErrorBar } from "./components/common";
@@ -122,7 +122,7 @@ function Header({ helpOpen, toggleHelp, helpButton, display }: {
 function SessionBar() {
   const session = useApp((x) => x.session);
   const inv = useApp((x) => x.inventory);
-  const job = useApp((x) => x.job);
+  const busy = useApp((x) => Boolean(x.job));
   const closeSession = useApp((x) => x.closeSession);
   const setUnverified = useApp((x) => x.setUnverifiedOpen);
   const [closing, setClosing] = useState(false);
@@ -164,7 +164,7 @@ function SessionBar() {
           )}
         </>
       )}
-      <Button size="small" className="dg-close-session" appearance="subtle" icon={<DismissRegular />} disabled={closing || Boolean(job)}
+      <Button size="small" className="dg-close-session" appearance="subtle" icon={<DismissRegular />} disabled={closing || busy}
         onClick={() => void doClose()} title="記録は残り、ホームから開き直せます。">
         この調査を閉じる
       </Button>
@@ -271,7 +271,8 @@ export function App() {
   const s = useStyles();
   const display = useDisplay();
   const { theme } = display;
-  const job = useApp((x) => x.job);
+  const jobId = useApp((x) => x.job?.id);
+  const unverifiedOpen = useApp(x => x.unverifiedOpen);
   const refresh = useApp((x) => x.refresh);
   const resumeJob = useApp((x) => x.resumeJob);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -310,7 +311,10 @@ export function App() {
   };
 
   useEffect(() => {
+    const reset = () => views.clear();
+    window.addEventListener("focus", reset);
     void start();
+    return () => window.removeEventListener("focus", reset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -331,13 +335,13 @@ export function App() {
       ) : (
         <div className={`digger-shell${helpOpen ? " digger-shell-help" : ""}`}>
           <Header display={display} helpOpen={helpOpen} toggleHelp={() => helpOpen ? closeHelp() : setHelpOpen(true)} helpButton={helpButton} />
-          <div className={s.job}>{job && <JobBar key={job.id} />}</div>
+          <div className={s.job}>{jobId && <JobBar key={jobId} />}</div>
           <main className={s.main} aria-label="画面">
             <Screen />
           </main>
           {helpOpen && <HelpPanel close={closeHelp} panel={panel} />}
           <SessionBar />
-          <UnverifiedDialog />
+          {unverifiedOpen && <UnverifiedDialog />}
         </div>
       )}
     </FluentProvider>

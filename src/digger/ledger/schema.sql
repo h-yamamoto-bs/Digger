@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS folders(
   direct_files INT, desc_files INT, seen_gen INT,
   folder_key TEXT                     -- 追加：安定キー（files.file_key と同じ作り方）
 );
+-- 追加：直下のファイルがない各フォルダについて、子の有無を全表走査せずに調べる。
+CREATE INDEX IF NOT EXISTS ix_folders_parent_gen ON folders(parent_id, seen_gen);
 
 CREATE TABLE IF NOT EXISTS files(
   id INTEGER PRIMARY KEY, folder_id INT, rel_path TEXT UNIQUE, name TEXT, ext TEXT,
@@ -55,12 +57,16 @@ CREATE TABLE IF NOT EXISTS groups(
   evidence_json TEXT, file_count INT, total_bytes INT, run_id INT,
   UNIQUE(kind, gkey)
 );
+-- 追加：種類別一覧の既定順。件数が同じ場合は rowid（群番号）順。
+CREATE INDEX IF NOT EXISTS ix_groups_size ON groups(kind, file_count DESC);
 CREATE TABLE IF NOT EXISTS group_members(
   group_id INT, file_id INT, role TEXT,     -- rep / member
   evidence_json TEXT, source TEXT,          -- auto / user
   PRIMARY KEY(group_id, file_id)
 );
 CREATE INDEX IF NOT EXISTS ix_group_members_file ON group_members(file_id);
+-- 追加：ファイル番号順とは異なる、まとまり内の登録順でページを切る。
+CREATE INDEX IF NOT EXISTS ix_group_members_order ON group_members(group_id);
 
 -- まとまりごとの判断。再分析で groups を再構築するため、群番号ではなく内容のキーを使う。
 CREATE TABLE IF NOT EXISTS group_decisions(
@@ -99,6 +105,9 @@ CREATE TABLE IF NOT EXISTS plan_nodes(
   reject_reason TEXT, direct_files INT, desc_files INT, basis_json TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_plan_nodes_plan ON plan_nodes(plan_id, level);
+-- 追加：ツリーの各行が持つ子フォルダ数と、展開した枝の読み出し。
+CREATE INDEX IF NOT EXISTS ix_plan_nodes_parent ON plan_nodes(parent_id);
+CREATE INDEX IF NOT EXISTS ix_plan_nodes_path ON plan_nodes(rel_path);
 CREATE TABLE IF NOT EXISTS plan_items(
   plan_id INT, file_id INT, node_id INT, dest_name TEXT,
   action TEXT,                               -- place / dup_copy / leave
@@ -106,6 +115,8 @@ CREATE TABLE IF NOT EXISTS plan_items(
   PRIMARY KEY(plan_id, file_id)
 );
 CREATE INDEX IF NOT EXISTS ix_plan_items_node ON plan_items(node_id);
+-- 追加：案ごとの配置件数と要確認の集計。
+CREATE INDEX IF NOT EXISTS ix_plan_items_action ON plan_items(plan_id, action, source, file_id, node_id);
 CREATE TABLE IF NOT EXISTS plan_rules(
   id INTEGER PRIMARY KEY, plan_id INT, kind TEXT, payload_json TEXT, created_at TEXT
 );

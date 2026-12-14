@@ -13,7 +13,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowRightRegular, CopyRegular, DeleteRegular, FolderOpenRegular, SearchRegular, HistoryRegular, ShieldCheckmarkRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
-import { call, userMessage } from "../api/client";
+import { call, readView, userMessage, views } from "../api/client";
 import type { AppInfo, SessionItem, SessionState } from "../api/types";
 import { ConfirmDialog, ErrorBar, ListState, useAction, useCommon } from "../components/common";
 import { FolderIcon } from "../components/FileIcons";
@@ -58,10 +58,10 @@ export function HomeScreen() {
   const setStage = useApp((x) => x.setStage);
   const closeSession = useApp((x) => x.closeSession);
   const runJob = useApp((x) => x.runJob);
-  const job = useApp((x) => x.job);
-  const [items, setItems] = useState<SessionItem[] | null>(null);
+  const busy = useApp((x) => Boolean(x.job));
+  const [items, setItems] = useState<SessionItem[] | null>(() => views.peek<{ items: SessionItem[] }>("session_list")?.items ?? null);
   const [listErr, setListErr] = useState<string | null>(null);
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [info, setInfo] = useState<AppInfo | null>(() => views.peek<AppInfo>("app_info") ?? null);
   const [root, setRoot] = useState("");
   const [query, setQuery] = useState("");
   const searchable = (items?.length ?? 0) > 5;
@@ -76,7 +76,7 @@ export function HomeScreen() {
   const load = async () => {
     setListErr(null);
     try {
-      const r = await call<{ items: SessionItem[] }>("session_list");
+      const r = await readView<{ items: SessionItem[] }>("session_list");
       setItems(r.items);
     } catch (e) {
       setListErr(userMessage(e));
@@ -84,7 +84,7 @@ export function HomeScreen() {
   };
   useEffect(() => {
     void load();
-    call<AppInfo>("app_info").then(setInfo, () => undefined);
+    readView<AppInfo>("app_info").then(setInfo, () => undefined);
   }, [session?.session_id]);
 
   /** 「重複だけ調べる」はハッシュの照合まで。本文の抽出や分析は別途選択できる。 */
@@ -141,7 +141,7 @@ export function HomeScreen() {
         </div>
         <form onSubmit={e => {
           e.preventDefault();
-          if (root.trim() && !create.busy && !job) void doCreate();
+          if (root.trim() && !create.busy && !busy) void doCreate();
         }}>
           <Field label="調査対象">
             <Input value={root} type="text" spellCheck={false} autoComplete="off"
@@ -157,12 +157,12 @@ export function HomeScreen() {
           )}
           <div className="dg-launch-actions">
             <span className="dg-safety"><ShieldCheckmarkRegular aria-hidden />調査中は元のファイルを変更しません</span>
-            <Button type="button" icon={<CopyRegular />} disabled={!root.trim() || create.busy || Boolean(job)}
+            <Button type="button" icon={<CopyRegular />} disabled={!root.trim() || create.busy || busy}
               title="本文の読み取りを省き、内容が同じファイルを探します" onClick={() => void doCreate(true)}>
               重複だけ調べる
             </Button>
             <Button type="submit" appearance="primary" icon={<ArrowRightRegular />} iconPosition="after"
-              disabled={!root.trim() || create.busy || Boolean(job)}>開始</Button>
+              disabled={!root.trim() || create.busy || busy}>開始</Button>
           </div>
         </form>
         <ErrorBar text={create.error ?? pick.error} title="調査を開始できませんでした" />
@@ -209,13 +209,13 @@ export function HomeScreen() {
                     <TableCell className="dg-recent-count">{n(it.file_count)}</TableCell>
                     <TableCell>
                       <div className="dg-recent-actions">
-                        <Button size="small" disabled={open.busy || Boolean(job) || busyElsewhere}
+                        <Button size="small" disabled={open.busy || busy || busyElsewhere}
                           onClick={() => current ? setStage("survey") : void doOpen(it.id)}
                           aria-label={`${it.root} の調査を開く`}>
                           {current ? "再開" : "開く"}
                         </Button>
                         <Button size="small" appearance="subtle" icon={<DeleteRegular />}
-                          disabled={Boolean(job) || busyElsewhere} onClick={() => setDel(it)}
+                          disabled={busy || busyElsewhere} onClick={() => setDel(it)}
                           title={`調査記録を削除（${bytes(it.db_bytes)}）`} aria-label={`${it.root} の調査を削除`} />
                       </div>
                     </TableCell>

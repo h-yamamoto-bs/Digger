@@ -95,6 +95,34 @@ def sketch_jaccard(a: Sequence[int], b: Sequence[int], k: int) -> float:
     return hit / len(union_k)
 
 
+def similar_sketches(sketches: Mapping[int, Sequence[int]], min_shared: int, max_posting: int,
+                     k: int, threshold: float) -> Iterator[tuple[int, int]]:
+    """sketch_of が作った昇順・重複なしの列で、sketch_jaccard が閾値以上の組を返す。"""
+    last = None
+    left: set[int] = set()
+    for a, b, _ in sketch_pairs(sketches, min_shared, max_posting):
+        # 左側が同じ組は連続する。頻出値も含む実際の共通集合で判定する。
+        if last != a:
+            left = set(sketches[a])
+            last = a
+        other = sketches[b]
+        common = left.intersection(other)
+        width = min(k, len(left) + len(other) - len(common))
+        if threshold <= 0:
+            yield a, b
+            continue
+        if width <= 0 or len(common) / width < threshold:
+            continue
+        # 全和集合のソートは不要。必要個数目の共通値までに、両列で何個あるかを二分探索する。
+        # この値以下の共通分は重複して数えたので 1 回引く。境界では元と同じ除算で比較する。
+        needed = int(threshold * width)
+        if needed / width < threshold:
+            needed += 1
+        v = sorted(common)[needed - 1]
+        if bisect_right(sketches[a], v) + bisect_right(other, v) - needed <= width:
+            yield a, b
+
+
 def sketch_candidates(sketches: Mapping[int, Sequence[int]], min_shared: int, max_posting: int = 300
                       ) -> dict[tuple[int, int], int]:
     """スケッチの値を共有する数が min_shared 以上の組（id の小さい方が先）。
@@ -153,18 +181,32 @@ class ShingleCache:
         self.total = 0
         self.loads = 0
         self._d: OrderedDict[int, frozenset[int]] = OrderedDict()
+        self._packed: dict[int, array] = {}
+        self._packed_bytes = 0
+
+    def remember(self, fid: int, values: set[int]) -> None:
+        """特徴計算で作った正確な集合を整数配列で残す。上限に達したら従来どおり必要時に再計算する。"""
+        # 辞書・配列の管理分も見込み、集合用の予算（1 要素約 70 バイト）の 1 割以内を使う。
+        cost = 160 + 5 * len(values)
+        if self._packed_bytes + cost <= min(24 * 1024 * 1024, 7 * self.max_shingles):
+            self._packed[fid] = array("I", values)
+            self._packed_bytes += cost
 
     def get(self, fid: int) -> frozenset[int]:
         v = self._d.get(fid)
         if v is not None:
             self._d.move_to_end(fid)
             return v
-        v = frozenset(self.loader(fid))
-        self.loads += 1
+        packed = self._packed.get(fid)
+        if packed is None:
+            v = frozenset(self.loader(fid))
+            self.loads += 1
+        else:
+            v = frozenset(packed)
         self._d[fid] = v
         self.total += len(v)
         while len(self._d) > 2 and (len(self._d) > self.capacity or
-                                    (self.max_shingles and self.total > self.max_shingles)):
+                                    (self.max_shingles and self.total + self._packed_bytes // 70 > self.max_shingles)):
             _k, old = self._d.popitem(last=False)
             self.total -= len(old)
         return v

@@ -1,4 +1,5 @@
 import { JOB_KIND_LABEL } from "../lib/format";
+import { ViewCache, type ViewMethod } from "./viewCache";
 /**
  * 処理側（Python）の API を呼ぶ唯一の層。
  *
@@ -97,7 +98,39 @@ async function callHttp<T>(method: string, body: unknown): Promise<Envelope<T>> 
   }
 }
 
+export const views = new ViewCache();
+
+export function readView<T>(method: ViewMethod, body: Record<string, unknown> = {}): Promise<T> {
+  return views.read(method, body, () => call<T>(method, body));
+}
+
+/** 表示済みのページは次の描画を待たずに返し、再表示の一瞬だけ出る読み込み表示をなくす。 */
+export function viewPage<T>(method: ViewMethod, body: Record<string, unknown>): T | Promise<T> {
+  return views.peek<T>(method, body) ?? readView<T>(method, body);
+}
+
+// 同期の編集も画面をまたぐ。処理中に届いた読み取りも、終了時に破棄する。
+const writes = new Set([
+  "session_create", "session_open", "session_close", "session_delete", "job_start",
+  "group_edit", "group_create", "group_output_set", "override_undo", "rules_set", "sensitive_judge",
+  "plan_propose", "plan_create", "plan_update_levels", "plan_duplicate", "plan_delete", "plan_rename",
+  "plan_reject", "plan_unreject", "plan_approve_level", "plan_skip_rest", "plan_reproposal",
+  "plan_move_branch", "plan_move_file", "plan_move_files", "plan_update_choices", "plan_rule_delete",
+  "naming_import", "plan_ai_import",
+  "preflight", "quarantine_plan", "trash_dups_plan", "execution_discard",
+]);
+
 export async function call<T = unknown>(method: string, body: Record<string, unknown> = {}): Promise<T> {
+  if (!writes.has(method)) return request<T>(method, body);
+  views.clear();
+  try {
+    return await request<T>(method, body);
+  } finally {
+    views.clear();
+  }
+}
+
+async function request<T>(method: string, body: Record<string, unknown>): Promise<T> {
   const t = await ready();
   let env: Envelope<T>;
   if (t === "http") {

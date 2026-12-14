@@ -1530,7 +1530,7 @@ export function ExecutionDetailView({
 }) {
   const s = useCommon();
   const version = useApp((x) => x.version);
-  const job = useApp((x) => x.job);
+  const runningJob = useApp((x) => Boolean(x.job));
   const blocked = Boolean(useApp((x) => x.session?.execution_blocked));
   const [d, setD] = useState<ExecDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -1857,7 +1857,7 @@ export function ExecutionDetailView({
           <Button
             appearance="primary"
             icon={<PlayRegular />}
-            disabled={Boolean(job) || act.busy || blocked}
+            disabled={runningJob || act.busy || blocked}
             onClick={() => setAsk("resume")}
           >
             続きを実行
@@ -1867,7 +1867,7 @@ export function ExecutionDetailView({
           <Button
             appearance={pendingUndo ? "primary" : undefined}
             icon={<ArrowUndoRegular />}
-            disabled={Boolean(job) || act.busy || blocked}
+            disabled={runningJob || act.busy || blocked}
             onClick={() => setAsk("undo")}
           >
             {pendingUndo ? "取り消しの続きをする" : "この実行を取り消す"}
@@ -2883,7 +2883,7 @@ function OrganizeSection({
 }) {
   const s = useCommon();
   const st = useStyles();
-  const job = useApp((x) => x.job);
+  const runningJob = useApp((x) => Boolean(x.job));
   const setStage = useApp((x) => x.setStage);
   const version = useApp((x) => x.version);
   const [plans, setPlans] = useState<PlanBrief[] | null>(null);
@@ -3420,12 +3420,12 @@ function OrganizeSection({
           <div className={s.row}>
             <Button
               appearance="primary"
-              disabled={!planId || !dest || act.busy || pfBusy || Boolean(job) || blocked}
+              disabled={!planId || !dest || act.busy || pfBusy || runningJob || blocked}
               onClick={() => void preflight()}
             >
               事前確認
             </Button>
-            {pfBusy && !job && (
+            {pfBusy && !runningJob && (
               <Spinner
                 size="tiny"
                 labelPosition="after"
@@ -3450,7 +3450,7 @@ function OrganizeSection({
           <Button
             size="small"
             appearance="primary"
-            disabled={act.busy || pfBusy || Boolean(job)}
+            disabled={act.busy || pfBusy || runningJob}
             onClick={() => void preflight()}
           >
             事前確認をやり直す
@@ -3495,7 +3495,7 @@ function OrganizeSection({
                 !sensReady ||
                 !pfChecked ||
                 act.busy ||
-                Boolean(job) ||
+                runningJob ||
                 blocked
               }
               onClick={() => void openAsk()}
@@ -3654,7 +3654,7 @@ function QuarantineSection({
   onChanged: (id?: number) => void;
 }) {
   const s = useCommon();
-  const job = useApp((x) => x.job);
+  const runningJob = useApp((x) => Boolean(x.job));
   const version = useApp((x) => x.version);
   const [pv, setPv] = useState<QuarantinePreview | null>(null);
   const [pf, setPf] = useState<Preflight | null>(null);
@@ -3740,7 +3740,7 @@ function QuarantineSection({
               label={`隔離から外す · ${it.rel_path}`}
               title={`${it.rel_path} → ${it.dest_path}`}
               checked={excluded.has(it.file_id)}
-              disabled={act.busy || Boolean(job)}
+              disabled={act.busy || runningJob}
               onChange={(_, data) => {
                 setExcluded((previous) => {
                   const next = new Set(previous);
@@ -3765,7 +3765,7 @@ function QuarantineSection({
         <div className={s.row}>
           <Button
             icon={<ShieldRegular />}
-            disabled={act.busy || Boolean(job) || blocked || Boolean(qStale)}
+            disabled={act.busy || runningJob || blocked || Boolean(qStale)}
             onClick={() => void makePlan()}
           >
             隔離の事前確認をする（まだ動かしません）
@@ -3782,7 +3782,7 @@ function QuarantineSection({
           <Button
             size="small"
             appearance="primary"
-            disabled={act.busy || Boolean(job) || blocked}
+            disabled={act.busy || runningJob || blocked}
             onClick={() => void remake()}
           >
             隔離の予定を作り直す
@@ -3805,7 +3805,7 @@ function QuarantineSection({
           <div className={s.row}>
             <Button
               appearance="primary"
-              disabled={!pf.can_execute || pf.sensitive_checked === false || act.busy || Boolean(job) || blocked}
+              disabled={!pf.can_execute || pf.sensitive_checked === false || act.busy || runningJob || blocked}
               onClick={() => {
                 setQOk(false);
                 setQToken(null);
@@ -3948,7 +3948,7 @@ function TrashDupsSection({
 }) {
   const s = useCommon();
   const st = useStyles();
-  const job = useApp((x) => x.job);
+  const runningJob = useApp((x) => Boolean(x.job));
   const version = useApp((x) => x.version);
   const [pv, setPv] = useState<TrashDupsPreview | null>(null);
   const [mode, setMode] = useState<"trash" | "purge" | "">("");
@@ -4174,7 +4174,7 @@ function TrashDupsSection({
               !mode ||
               !sel.size ||
               act.busy ||
-              Boolean(job) ||
+              runningJob ||
               blocked ||
               (mode === "trash" && !pv.trash_available)
             }
@@ -4221,7 +4221,7 @@ function TrashDupsSection({
             <Button
               appearance="primary"
               className={st.dangerBtn}
-              disabled={!pf.can_execute || act.busy || Boolean(job) || blocked}
+              disabled={!pf.can_execute || act.busy || runningJob || blocked}
               onClick={() => {
                 setTyped("");
                 setAsk(true);

@@ -31,7 +31,7 @@ export function FolderOutput({ plan, folders, checks, onClose, onChanged }: {
   const [completed, setCompleted] = useState<number>();
   const [incomplete, setIncomplete] = useState(false);
   const stage = useApp((x) => x.setStage);
-  const job = useApp((x) => x.job);
+  const jobKind = useApp((x) => x.job?.kind);
   const count = folders.reduce((sum, f) => sum + f.desc_files, 0);
   const title = modes.find((m) => m.key === mode)!.title;
   const suggested = mode === "zip" ? defs?.default_zip : defs?.default_dest;
@@ -145,8 +145,8 @@ export function FolderOutput({ plan, folders, checks, onClose, onChanged }: {
               </>}
             </>}
             <ErrorBar text={err || act.error} />
-            {act.busy && <div className={s.row}><Spinner size="tiny" label={job?.kind === "preflight" ? "事前確認中" : "処理中"} />
-              {job && <Button onClick={() => void useApp.getState().cancelJob()}>中止</Button>}</div>}
+            {act.busy && <div className={s.row}><Spinner size="tiny" label={jobKind === "preflight" ? "事前確認中" : "処理中"} />
+              {jobKind && <Button onClick={() => void useApp.getState().cancelJob()}>中止</Button>}</div>}
           </div>
         </DialogContent>
         <DialogActions>

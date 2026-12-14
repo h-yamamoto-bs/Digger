@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import datetime
 
 from .ledger import all_meta, current_generation, loads
@@ -54,7 +54,7 @@ def summary(conn: sqlite3.Connection) -> dict:
         """SELECT f.id, f.rel_path, f.ext, f.size, f.mtime_ns, f.state, f.reason, f.noise,
                   e.status AS x_status, e.warnings_json AS x_warn
            FROM files f LEFT JOIN extracts e ON e.file_id = f.id
-           WHERE f.seen_gen = ?""", (gen,)).fetchall()
+           WHERE f.seen_gen = ?""", (gen,))
 
     by_ext: Counter[str] = Counter()
     by_ext_b: Counter[str] = Counter()
@@ -73,39 +73,40 @@ def summary(conn: sqlite3.Connection) -> dict:
     unanalyzed: Counter[str] = Counter()
     total_bytes = 0
     zero_byte = 0
-    analyzable_ids: list[int] = []
-    for r in rows:
-        size = r["size"] or 0
+    analyzable_ids: set[int] = set()
+    # 各行は一度だけ使う。全件のパスや警告 JSON をリストに展開しない。
+    for fid, path, ext, size, mtime, state, reason, noise_kind, status, warnings in rows:
+        size = size or 0
         total_bytes += size
-        by_ext[r["ext"]] += 1
-        by_ext_b[r["ext"]] += size
-        t = top_of(r["rel_path"])
+        by_ext[ext] += 1
+        by_ext_b[ext] += size
+        t = top_of(path)
         by_top[t] += 1
         by_top_b[t] += size
-        y = year_of(r["mtime_ns"])
+        y = year_of(mtime)
         by_year[y] += 1
         by_year_b[y] += size
-        by_state[r["state"]] += 1
-        if r["reason"]:
-            by_reason[r["reason"]] += 1
-        if r["reason"] == "zero_byte":
+        by_state[state] += 1
+        if reason:
+            by_reason[reason] += 1
+        if reason == "zero_byte":
             zero_byte += 1
-        if r["noise"] in noise_ext:
-            nk = r["noise"]
-            noise_n[nk] += 1
-            noise_b[nk] += size
-            noise_ext[nk][r["ext"]] += 1
-            noise_extb[nk][r["ext"]] += size
+        if noise_kind in noise_ext:
+            noise_n[noise_kind] += 1
+            noise_b[noise_kind] += size
+            noise_ext[noise_kind][ext] += 1
+            noise_extb[noise_kind][ext] += size
             continue
-        if r["x_status"]:
-            x_status[r["x_status"]] += 1
-            for w in loads(r["x_warn"], []) or []:
-                x_warn[w] += 1
-        ur = unanalyzed_reason(r["state"], r["reason"], r["x_status"])
+        if status:
+            x_status[status] += 1
+            if warnings and warnings != "[]":
+                for w in loads(warnings, []) or []:
+                    x_warn[w] += 1
+        ur = unanalyzed_reason(state, reason, status)
         if ur:
             unanalyzed[ur] += 1
         else:
-            analyzable_ids.append(r["id"])
+            analyzable_ids.add(fid)
 
     noise = {k: {"count": noise_n[k], "bytes": noise_b[k], "by_ext": _ext_rows(noise_ext[k], noise_extb[k])}
              for k in ("system", "temp")}
@@ -132,22 +133,25 @@ def summary(conn: sqlite3.Connection) -> dict:
     has_analysis = conn.execute("SELECT COUNT(*) FROM analysis_runs WHERE finished_at IS NOT NULL").fetchone()[0] > 0
     unclassified = term_only = None
     if has_analysis:
-        kinds = defaultdict(set)
+        # 各ファイルの全所属を持つ代わりに、主なまとまりに入った番号を候補から除く。
+        terms: set[int] = set()
+        main = {"dup", "series", "case", "template"}
         for fid, kind in conn.execute(
                 """SELECT m.file_id, g.kind FROM group_members m JOIN groups g ON g.id=m.group_id
                    WHERE COALESCE(g.status,'auto') NOT IN ('dismissed','candidate')"""):
-            kinds[fid].add(kind)
-        main = {"dup", "series", "case", "template"}
-        unclassified = sum(1 for fid in analyzable_ids if not (kinds.get(fid, set()) & main))
-        term_only = sum(1 for fid in analyzable_ids
-                        if not (kinds.get(fid, set()) & main) and "term" in kinds.get(fid, set()))
+            if kind in main:
+                analyzable_ids.discard(fid)
+            elif kind == "term":
+                terms.add(fid)
+        unclassified = len(analyzable_ids)
+        term_only = len(analyzable_ids & terms)
 
     group_counts = {k: {"groups": g, "files": f} for k, g, f in conn.execute(
         """SELECT g.kind, COUNT(DISTINCT g.id), COUNT(DISTINCT m.file_id) FROM groups g
            LEFT JOIN group_members m ON m.group_id=g.id
            WHERE COALESCE(g.status,'auto') NOT IN ('dismissed','candidate') GROUP BY g.kind""")}
 
-    file_count = len(rows)
+    file_count = sum(by_state.values())
     totals = {
         "file_count": file_count,
         "total_bytes": total_bytes,

@@ -69,7 +69,7 @@ export function DuplicateReview({ onClose, onRescan, initialSearch = "", target 
   target?: DuplicateTarget;
 }) {
   const act = useAction();
-  const job = useApp(x => x.job);
+  const jobKind = useApp(x => x.job?.kind);
   const [q, setQ] = useState(initialSearch);
   const [term, setTerm] = useState(initialSearch);
   const [offset, setOffset] = useState(0);
@@ -82,8 +82,8 @@ export function DuplicateReview({ onClose, onRescan, initialSearch = "", target 
   const [confirm, setConfirm] = useState<Preflight>();
   const [result, setResult] = useState<string>();
   const [review, setReview] = useState(0);
-  const analyzing = job?.kind === "analyze";
-  const busy = act.busy || (!!job && !analyzing);
+  const analyzing = jobKind === "analyze";
+  const busy = act.busy || (!!jobKind && !analyzing);
   useEffect(() => {
     const timer = window.setTimeout(() => { setTerm(q.trim()); setOffset(0); }, 200);
     return () => window.clearTimeout(timer);

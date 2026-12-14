@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ApiError, call, jobRunningText } from "./api/client";
+import { ApiError, call, jobRunningText, views } from "./api/client";
 import type { GroupSummary, InventorySummary, JobState, PlanBrief, PlanNode, SessionState } from "./api/types";
 
 export type Stage = "home" | "survey" | "groups" | "plans" | "execute" | "output";
@@ -32,7 +32,7 @@ interface AppStore {
   setGroupsTab: (t: string) => void;
   setStage: (s: Stage) => void;
   setUnverifiedOpen: (v: boolean) => void;
-  refresh: () => Promise<void>;
+  refresh: (scope?: "plans") => Promise<void>;
   bump: () => void;
   runJob: (kind: string, params?: Record<string, unknown>) => Promise<JobState>;
   resumeJob: (job: JobState) => Promise<JobState>;
@@ -41,6 +41,7 @@ interface AppStore {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let refreshId = 0;
 
 export const useApp = create<AppStore>((set, get) => ({
   folderSelection: null,
@@ -56,23 +57,54 @@ export const useApp = create<AppStore>((set, get) => ({
   setGroupsTab: (groupsTab) => set({ groupsTab }),
   setStage: (stage) => set({ stage }),
   setUnverifiedOpen: (v) => set({ unverifiedOpen: v }),
-  bump: () => set((s) => ({ version: s.version + 1 })),
-  closeSession: () => set({ session: null, folderSelection: null, inventory: null, groupSummary: null, stage: "home" }),
+  bump: () => {
+    views.clear();
+    set((s) => ({ version: s.version + 1 }));
+  },
+  closeSession: () => {
+    refreshId++;
+    views.clear();
+    set({ session: null, folderSelection: null, inventory: null, groupSummary: null, stage: "home", unverifiedOpen: false });
+  },
 
-  refresh: async () => {
+  refresh: async (scope) => {
+    const id = ++refreshId;
+    // 案の編集では書き込み時に破棄済み。編集直後に読み始めた最新のプレビューは共用する。
+    if (scope !== "plans") views.clear();
     const st = await call<SessionState>("session_state");
+    if (id !== refreshId) return;
     if (!st.open) {
+      views.clear();
       set({ session: null, folderSelection: null, inventory: null, groupSummary: null });
       return;
     }
+    // 案の名前や配置だけを直したときは、調査・分析が同じなら全ファイルの集計をやり直さない。
+    const prev = get();
+    const old = prev.session;
+    if (scope === "plans" && prev.inventory && prev.groupSummary && old &&
+        old.session_id === st.session_id && old.scan_generation === st.scan_generation &&
+        old.file_count === st.file_count && old.scan_completed === st.scan_completed &&
+        old.extensions?.analyze?.last_run_id === st.extensions?.analyze?.last_run_id &&
+        old.extensions?.analyze?.stale_reason === st.extensions?.analyze?.stale_reason) {
+      set({ session: st, version: prev.version + 1 });
+      return;
+    }
+    if (scope === "plans") views.clear();
     let inventory: InventorySummary | null = null;
     let groupSummary: GroupSummary | null = null;
-    if (st.scan_completed || (st.file_count ?? 0) > 0) {
-      inventory = await call<InventorySummary>("inventory_summary");
-    }
+    const hasFiles = st.scan_completed || (st.file_count ?? 0) > 0;
     if (st.extensions?.analyze?.analyzed) {
-      groupSummary = await call<GroupSummary>("group_summary");
+      // まとまりの集計で使った調査結果を共用し、全ファイルの集計を二重に行わない。
+      const { inventory: included, ...groups } =
+        await call<GroupSummary & { inventory?: InventorySummary }>("group_summary", {
+          include_inventory: Boolean(hasFiles), include_first: true,
+        });
+      groupSummary = groups;
+      inventory = included ?? null;
     }
+    if (id !== refreshId) return;
+    if (hasFiles && !inventory) inventory = await call<InventorySummary>("inventory_summary");
+    if (id !== refreshId) return;
     set((s) => ({
       session: st, inventory, groupSummary, version: s.version + 1,
       folderSelection: s.session?.session_id === st.session_id ? s.folderSelection : null,
@@ -85,6 +117,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   resumeJob: async (job) => {
+    views.pause(true);
     set({ job });
     let cur = job;
     try {
@@ -99,8 +132,10 @@ export const useApp = create<AppStore>((set, get) => ({
         set({ job: cur });
       }
     } finally {
+      views.pause(false);
       set({ job: null });
-      await get().refresh().catch(() => undefined);
+      const onlyPlans = PLAN_JOBS.has(job.kind);
+      await get().refresh(onlyPlans ? "plans" : undefined).catch(() => undefined);
     }
     return cur;
   },
@@ -125,6 +160,9 @@ export function jobErrorText(j: JobState): string {
 
 /** 整理案を書き換える処理と同時に動かせないジョブ（整理の担当の _BLOCKING_JOBS と同じ）。 */
 export const PLAN_EDIT_JOBS = ["plan_update_choices", "plan_move_branch", "plan_move_files", "plan_rule_delete", "naming_import"];
+// naming_import はまとまりの名前を変える場合もあるため、集計の再利用から外す。
+const PLAN_JOBS = new Set([...PLAN_EDIT_JOBS.filter(k => k !== "naming_import"),
+  "plan_propose", "plan_create", "plan_questions", "plan_ai_export", "plan_ai_import"]);
 export const PLAN_BLOCKING_JOBS = ["scan", "analyze", "execute", "undo", "quarantine", "trash_dups", ...PLAN_EDIT_JOBS, "plan_propose", "plan_create", "plan_ai_export", "plan_ai_import"];
 
 /** 今のジョブが終わる（store の job が null になる）まで待つ。 */

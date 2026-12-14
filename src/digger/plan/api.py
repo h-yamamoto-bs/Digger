@@ -87,14 +87,14 @@ def _levels(params: dict) -> list[str]:
 def plan_list(ctx: Context, params: dict) -> dict:
     ctx.require()
     c = ctx.conn
-    items = [store.plan_brief(c, p) for p in c.execute("SELECT * FROM plans ORDER BY id")]
+    items = [store.plan_brief(c, p) for p in c.execute(store.BRIEF_SELECT + " ORDER BY id")]
     return {"items": items, "total": len(items)}
 
 
 def plan_detail(ctx: Context, params: dict) -> dict:
     ctx.require()
     c = ctx.conn
-    p = store.get_plan(c, _plan_id(params))
+    p = store.get_plan(c, _plan_id(params), brief=True)
     d = store.plan_brief(c, p)
     cap = int(store.settings(c)["folder_cap"])
     d["cap"] = cap
@@ -127,8 +127,7 @@ def plan_axes(ctx: Context, params: dict) -> dict:
 def plan_rules(ctx: Context, params: dict) -> dict:
     ctx.require()
     pid = _plan_id(params)
-    store.get_plan(ctx.conn, pid)
-    p = store.get_plan(ctx.conn, pid)
+    p = store.get_plan(ctx.conn, pid, brief=True)
     opts = loads(p["options_json"], {}) or {}
     un = set(opts.get("unapplied_rules") or [])
     why = opts.get("unapplied_reasons") or {}
@@ -225,7 +224,7 @@ def _create(ctx: Context, params: dict, progress: Any = None) -> dict:
                        check=progress.check if progress is not None else None)
     if progress is not None:
         progress.update(done=1)
-    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid))
+    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid, brief=True))
 
 
 @_writes
@@ -290,7 +289,7 @@ def plan_update_choices(ctx: Context, params: dict) -> dict:
     if _needs_job(ctx):
         raise _use_job("plan_update_choices", "作り直し")
     res = store.set_choices(ctx.conn, pid, ch)
-    return {**store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid)), "rebuild": res}
+    return {**store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid, brief=True)), "rebuild": res}
 
 
 def job_plan_update_choices(ctx: Context, params: dict, progress: Any) -> dict:
@@ -304,7 +303,7 @@ def job_plan_update_choices(ctx: Context, params: dict, progress: Any) -> dict:
     progress.update(phase="plan_update_choices", done=0, total=1, label="整理案の作り直し")
     try:
         res = store.set_choices(conn, pid, ch, check=progress.check)
-        out = {**store.plan_brief(conn, store.get_plan(conn, pid)), "rebuild": res}
+        out = {**store.plan_brief(conn, store.get_plan(conn, pid, brief=True)), "rebuild": res}
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -359,13 +358,13 @@ def plan_check_files(ctx: Context, params: dict) -> dict:
 def plan_update_levels(ctx: Context, params: dict) -> dict:
     pid = _plan_id(params)
     res = review.update_levels(ctx.conn, pid, _levels(params))
-    return {**store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid)), "rebuild": res}
+    return {**store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid, brief=True)), "rebuild": res}
 
 
 @_writes
 def plan_duplicate(ctx: Context, params: dict) -> dict:
     pid = store.duplicate(ctx.conn, _plan_id(params), _str(params, "name", max_len=200))
-    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid))
+    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid, brief=True))
 
 
 @_writes
@@ -381,7 +380,7 @@ def plan_rename(ctx: Context, params: dict) -> dict:
     store.get_plan(ctx.conn, pid)
     name = _str(params, "name", required=True, max_len=200)
     ctx.conn.execute("UPDATE plans SET name=? WHERE id=?", (name, pid))
-    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid))
+    return store.plan_brief(ctx.conn, store.get_plan(ctx.conn, pid, brief=True))
 
 
 # ------------------------------------------------------------------ 確認
@@ -525,8 +524,9 @@ def _import_names(ctx: Context, params: dict, check: Callable[[], None] | None =
 
 def _session_state(ctx: Context) -> dict:
     c = ctx.conn
-    rows = c.execute("SELECT status, COUNT(*) FROM plans GROUP BY status").fetchall()
-    return {"plans": sum(r[1] for r in rows), "by_status": {r[0]: r[1] for r in rows}}
+    rows = c.execute("SELECT status, COUNT(*), MIN(id) FROM plans GROUP BY status").fetchall()
+    return {"plans": sum(r[1] for r in rows), "by_status": {r[0]: r[1] for r in rows},
+            "first_id": min((r[2] for r in rows), default=None)}
 
 
 METHODS: dict[str, Callable] = {

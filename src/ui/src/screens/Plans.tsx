@@ -49,7 +49,7 @@ import {
 } from "@fluentui/react-icons";
 import { type ReactNode, type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileIcon, FolderIcon } from "../components/FileIcons";
-import { ApiError, call, userMessage } from "../api/client";
+import { ApiError, call, readView, userMessage, viewPage, views } from "../api/client";
 import type { CheckFile, CheckPage, Paged, PlanBrief, PlanDetail, PlanFile, PlanItem, PlanLevel, PlanNode, PlanQuestion, PlanQuestions, PlanRule } from "../api/types";
 import { ConfirmDialog, ErrorBar, InfoBar, ListState, useAction, useCommon } from "../components/common";
 import { usePreference } from "../components/DisplaySettings";
@@ -930,6 +930,29 @@ function LevelReview({ plan, onChanged }: { plan: PlanDetail; onChanged: (msg?: 
 
 /* ------------------------------------------------------------------ 仮想プレビュー */
 
+const TREE_PAGE_SIZE = 150;
+const PREVIEW_PAGE_SIZE = 100;
+
+function treeParams(plan_id: number, node_id?: number, offset = 0, q = "", sort = "tree") {
+  return { plan_id, node_id, offset, limit: TREE_PAGE_SIZE, q, sort };
+}
+
+// 最初に表示する案の番号が分かるときだけ、一覧・詳細・ツリー・配置を並行して読み始める。
+// 表示する案は必ず plan_list の結果から決める。失敗時の再試行とエラー表示は各欄が担当する。
+function startPreview() {
+  const { session, folderSelection, job } = useApp.getState();
+  if (job || views.peek("plan_list")) return;
+  const plan_id = folderSelection?.planId ?? session?.extensions?.plan?.first_id;
+  if (plan_id == null) return;
+  void readView<PlanDetail>("plan_detail", { plan_id }).catch(() => undefined);
+  void readView("plan_tree", treeParams(plan_id)).catch(() => undefined);
+  if (!folderSelection) {
+    void readView("plan_destinations", {
+      plan_id, recursive: false, q: "", filter: "all", sort: "dest", offset: 0, limit: PREVIEW_PAGE_SIZE,
+    }).catch(() => undefined);
+  }
+}
+
 function TreeLevel(props: {
   planId: number;
   parentId: number | null;
@@ -954,19 +977,22 @@ function TreeLevel(props: {
   const [more, setMore] = useState(false);
   const [total, setTotal] = useState(0);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let current = true;
-    if (!offset) setItems(null);
-    setMore(true);
     setErr(null);
-    call<{ children: PlanNode[]; total: number }>("plan_tree", { plan_id: props.planId, node_id: props.parentId ?? undefined, offset, limit: 150, q: props.query, sort: props.sort })
-      .then((r) => {
-        if (!current) return;
-        setMore(false);
-        setItems(prev => offset ? [...(prev ?? []), ...r.children] : r.children);
-        setTotal(r.total);
-      })
-      .catch((e) => { if (current) setErr(userMessage(e)); });
+    type Branch = { children: PlanNode[]; total: number };
+    const show = (r: Branch) => {
+      if (!current) return;
+      setMore(false);
+      setItems(prev => offset ? [...(prev ?? []), ...r.children] : r.children);
+      setTotal(r.total);
+    };
+    const page = viewPage<Branch>("plan_tree", treeParams(props.planId, props.parentId ?? undefined, offset, props.query, props.sort));
+    if (page instanceof Promise) {
+      if (!offset) setItems(null);
+      setMore(true);
+      page.then(show).catch((e) => { if (current) setErr(userMessage(e)); });
+    } else show(page);
     return () => { current = false; };
   }, [props.planId, props.parentId, props.version, props.query, props.sort, offset]);
   if (err) return <Text style={{ color: tokens.colorPaletteRedForeground1, paddingLeft: props.depth * 16 }}>{err}</Text>;
@@ -1265,10 +1291,11 @@ function PreviewPane({ plan, compact, fullscreen, onCloseFullscreen, locked, onC
   const files = usePaged<PlanItem>(
     (offset, limit) => {
       if (compact) return Promise.resolve({ total: 0, items: [] });
-      if (sel && sel.kind !== "node") return call<Paged<PlanItem>>("plan_unplaced", { plan_id: plan.id, action: sel.kind, offset, limit });
-      return call<Paged<PlanItem>>("plan_destinations", { ...params, offset, limit });
+      if (sel && sel.kind !== "node") return viewPage<Paged<PlanItem>>("plan_unplaced", { plan_id: plan.id, action: sel.kind, offset, limit });
+      return viewPage<Paged<PlanItem>>("plan_destinations", { ...params, offset, limit });
     },
     [plan.id, sel?.kind, node?.id, scopeKey, recursive, ver, search, view, sort, compact, reason],
+    PREVIEW_PAGE_SIZE,
   );
   const selectMatches = async () => {
     if (!files.total || files.total > 1000) return;
@@ -1700,8 +1727,8 @@ function ChoicesPanel({ plan, open, onChanged }: { plan: PlanDetail; open: boole
   const [qCancelled, setQCancelled] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const act = useAction();
-  const job = useApp((x) => x.job);
-  const rebuilding = !!job && PLAN_BLOCKING_JOBS.includes(job.kind);
+  const jobKind = useApp((x) => x.job?.kind);
+  const rebuilding = !!jobKind && PLAN_BLOCKING_JOBS.includes(jobKind);
   useEffect(() => {
     setQs(null);
     setErr(null);
@@ -1784,7 +1811,7 @@ function ChoicesPanel({ plan, open, onChanged }: { plan: PlanDetail; open: boole
             <Spinner
               size="tiny"
               label={
-                job?.kind === "plan_questions"
+                jobKind === "plan_questions"
                   ? "質問を用意しています。答えごとに整理案を組み立てて比べるため、大きな調査では数十秒かかります（上の帯で進み具合を見られ、止められます）…"
                   : "質問を用意しています（大きな調査では数十秒かかることがあります）…"
               }
@@ -1859,7 +1886,7 @@ function ChoicesPanel({ plan, open, onChanged }: { plan: PlanDetail; open: boole
       {act.busy && (
         <Spinner
           size="tiny"
-          label={job?.kind === "plan_update_choices" ? "整理案を作り直しています（上の帯で進み具合を見られ、止められます。止めると整理案は変わりません）…" : "整理案を作り直しています…"}
+          label={jobKind === "plan_update_choices" ? "整理案を作り直しています（上の帯で進み具合を見られ、止められます。止めると整理案は変わりません）…" : "整理案を作り直しています…"}
           labelPosition="after"
         />
       )}
@@ -1973,7 +2000,7 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing, selector, 
   const s = useCommon();
   const setStage = useApp((x) => x.setStage);
   const refresh = useApp((x) => x.refresh);
-  const [plan, setPlan] = useState<PlanDetail | null>(null);
+  const [plan, setPlan] = useState<PlanDetail | null>(() => views.peek<PlanDetail>("plan_detail", { plan_id: planId }) ?? null);
   const [err, setErr] = useState<string | null>(null);
   const [view, setView] = useState("preview");
   const [choices, setChoices] = useState(false);
@@ -1992,17 +2019,19 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing, selector, 
   // 整理案を書き換えられないジョブ（作り直し・読み取り・実行など）の間は、書き換える操作を押せなくする
   const lockKind = useApp((x) => (x.job && PLAN_BLOCKING_JOBS.includes(x.job.kind) ? x.job.kind : null));
   const wasLocked = useRef(false);
+  const detailRequest = useRef(0);
 
   const load = useCallback(() => {
-    call<PlanDetail>("plan_detail", { plan_id: planId })
+    const request = ++detailRequest.current;
+    readView<PlanDetail>("plan_detail", { plan_id: planId })
       .then((p) => {
+        if (request !== detailRequest.current) return;
         setPlan(p);
         setErr(null);
       })
-      .catch((e) => setErr(userMessage(e)));
+      .catch((e) => { if (request === detailRequest.current) setErr(userMessage(e)); });
   }, [planId]);
   useEffect(() => {
-    setPlan(null);
     setMsg(null);
     setRepro(null);
     load();
@@ -2021,7 +2050,7 @@ function PlanView({ planId, plans, reloadPlans, onPropose, proposing, selector, 
     setRepro(null);
     load();
     reloadPlans();
-    void refresh();
+    void refresh("plans").catch(e => setErr(userMessage(e)));
   };
   useEffect(() => {
     if (view !== "rules" || !plan) return;
@@ -2325,11 +2354,11 @@ export function PlansScreen() {
   const s = useCommon();
   const version = useApp((x) => x.version);
   const session = useApp((x) => x.session);
-  const [plans, setPlans] = useState<PlanBrief[] | null>(null);
+  const [plans, setPlans] = useState<PlanBrief[] | null>(() => views.peek<{ items: PlanBrief[] }>("plan_list")?.items ?? null);
   const [err, setErr] = useState<string | null>(null);
   const selection = useApp(x => x.folderSelection);
   const updateSelection = useApp(x => x.setFolderSelection);
-  const [cur, setCur] = useState<number | null>(selection?.planId ?? null);
+  const [cur, setCur] = useState<number | null>(selection?.planId ?? plans?.[0]?.id ?? null);
   useEffect(() => {
     if (selection && plans && !samePlan(selection, plans.find(p => p.id === cur))) updateSelection(null);
   }, [cur, plans, selection, updateSelection]);
@@ -2342,16 +2371,20 @@ export function PlansScreen() {
   const making = lockKind === "plan_propose" || lockKind === "plan_create";
   // 案を作るのも 1 つのジョブなので、ほかのジョブ（質問の下調べなど）の間は押せない（押すと「ほかの処理が動いています」になる）
   const anyJob = useApp((x) => x.job?.kind ?? null);
+  const listRequest = useRef(0);
   const load = useCallback(() => {
-    call<{ items: PlanBrief[] }>("plan_list")
+    const request = ++listRequest.current;
+    readView<{ items: PlanBrief[] }>("plan_list")
       .then((r) => {
+        if (request !== listRequest.current) return;
         setPlans(r.items);
         setErr(null);
         setCur((c) => (c !== null && r.items.some((p) => p.id === c) ? c : r.items[0]?.id ?? null));
       })
-      .catch((e) => setErr(userMessage(e)));
+      .catch((e) => { if (request === listRequest.current) setErr(userMessage(e)); });
   }, []);
   useEffect(load, [load, version]);
+  useEffect(startPreview, []);
 
   // 大きな調査では use_job が返り、整理案づくりをジョブで動かす（上の帯で進み具合を見られ、止められる）
   const propose = async (create: "default" | "all") => {
