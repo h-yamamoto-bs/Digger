@@ -131,7 +131,7 @@ export function SurveyScreen() {
   const session = useApp((x) => x.session);
   const inv = useApp((x) => x.inventory);
   const gs = useApp((x) => x.groupSummary);
-  const job = useApp((x) => x.job);
+  const job = useApp((x) => x.job?.kind);
   const setStage = useApp((x) => x.setStage);
   const setGroupsTab = useApp((x) => x.setGroupsTab);
   const setUnverified = useApp((x) => x.setUnverifiedOpen);
@@ -303,7 +303,7 @@ export function SurveyScreen() {
                   <span>重複の写し</span>
                   <strong>{n(Math.max(0, t.duplicate_file_count - t.duplicate_group_count))} 件</strong>
                   {t.duplicate_group_count > 0 &&
-                    <Button size="small" icon={<CopyRegular />} disabled={(!reviewable || !!job && job.kind !== "analyze")} onClick={() => setDups(true)}>
+                    <Button size="small" icon={<CopyRegular />} disabled={(!reviewable || !!job && job !== "analyze")} onClick={() => setDups(true)}>
                       {reviewable ? "重複を整理（" + n(reviewable) + " 組）" : "全組を保護中"}
                     </Button>}
                 </div>

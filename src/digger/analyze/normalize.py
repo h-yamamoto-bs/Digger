@@ -40,29 +40,24 @@ def char_class(ch: str) -> str:
     return "sep"
 
 
-_NFKC_SPECIAL = re.compile("[" + re.escape(HYPHENS + LONG_VOWELS) + "〜～]")
-_NFKC_TABLE = str.maketrans({**{h: "-" for h in HYPHENS}, "〜": "~", "～": "~"})
+_NFKC_SPECIAL = re.compile("[" + re.escape(LONG_VOWELS) + "]+|[" + re.escape(HYPHENS) + "〜～]")
+
+
+def _fold_mark(m: re.Match[str]) -> str:
+    mark = m[0]
+    if mark[0] in LONG_VOWELS:
+        # 連続する長音記号は直前がカナならすべて長音、それ以外はすべて区切り。
+        kana = m.start() > 0 and char_class(m.string[m.start() - 1]) in ("kata", "hira")
+        return ("ー" if kana else "-") * len(mark)
+    return "~" if mark in "〜～" else "-"
 
 
 def nfkc(s: str) -> str:
     """NFKC。ハイフン類と、カナに挟まれていない長音記号を '-' に寄せる。'〜' は '~'。"""
-    s = unicodedata.normalize("NFKC", s or "")
-    if not _NFKC_SPECIAL.search(s):
-        return s   # 速い道（ほとんどの文字列はこちら）
-    if not any(ch in LONG_VOWELS for ch in s):
-        return s.translate(_NFKC_TABLE)
-    out: list[str] = []
-    for ch in s:
-        if ch in HYPHENS:
-            out.append("-")
-        elif ch in LONG_VOWELS:
-            prev = out[-1] if out else ""
-            out.append("ー" if prev and char_class(prev) in ("kata", "hira") else "-")
-        elif ch in "〜～":
-            out.append("~")
-        else:
-            out.append(ch)
-    return "".join(out)
+    if not s or s.isascii():
+        return s or ""
+    # 本文全体を Python で 1 文字ずつ走査せず、変換対象の位置だけを処理する。
+    return _NFKC_SPECIAL.sub(_fold_mark, unicodedata.normalize("NFKC", s))
 
 
 def text_key(s: str) -> str:

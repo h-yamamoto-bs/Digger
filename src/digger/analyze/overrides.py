@@ -385,16 +385,25 @@ def undo(conn: sqlite3.Connection, oid: int) -> dict[str, Any] | None:
     return out
 
 
-def listing(conn: sqlite3.Connection, include_inactive: bool = True) -> list[dict[str, Any]]:
+def listing(conn: sqlite3.Connection, include_inactive: bool = True, *,
+            kind: str | None = None) -> list[dict[str, Any]]:
     out = []
-    names = {(k, g): (u or a) for k, g, u, a in conn.execute("SELECT kind, gkey, user_name, auto_name FROM groups")}
-    paths = {k: p for k, p in conn.execute(
-        "SELECT file_key, rel_path FROM files WHERE seen_gen=?", (current_generation(conn),))}
-    q = "SELECT * FROM overrides" + ("" if include_inactive else " WHERE active=1") + " ORDER BY id DESC"
-    for o in conn.execute(q):
+    # 履歴に現れる名前・場所だけを引く。同じファイルキーが複数ある場合は従来と同じく最後の行を使う。
+    # seen_gen の索引を選ぶと、履歴 1 件につき調査全体を走査してしまう。
+    q = """SELECT o.*, g.user_name, g.auto_name,
+                  (SELECT f.rel_path FROM files f INDEXED BY ix_files_key
+                   WHERE f.file_key=o.file_key AND f.seen_gen=? ORDER BY f.id DESC LIMIT 1) AS file_path
+           FROM overrides o LEFT JOIN groups g ON g.kind=o.kind AND g.gkey=o.gkey WHERE 1"""
+    args: list[Any] = [current_generation(conn)]
+    if not include_inactive:
+        q += " AND o.active=1"
+    if kind is not None:
+        q += " AND o.kind=?"
+        args.append(kind)
+    for o in conn.execute(q + " ORDER BY o.id DESC", args):
         payload = loads(o["payload_json"], {}) or {}
         out.append({"id": o["id"], "action": o["action"], "action_label": ACTION_LABEL.get(o["action"], o["action"]),
-                    "kind": o["kind"], "gkey": o["gkey"], "group_name": names.get((o["kind"], o["gkey"])),
-                    "file_key": o["file_key"], "file_path": paths.get(o["file_key"]) if o["file_key"] else None,
+                    "kind": o["kind"], "gkey": o["gkey"], "group_name": o["user_name"] or o["auto_name"],
+                    "file_key": o["file_key"], "file_path": o["file_path"] if o["file_key"] else None,
                     "payload": payload, "created_at": o["created_at"], "active": bool(o["active"])})
     return out

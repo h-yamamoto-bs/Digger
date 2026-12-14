@@ -56,7 +56,7 @@ export interface SessionState {
       stale_reason: string | null;
       unapplied_overrides: number;
     };
-    plan?: { plans: number; by_status: Record<string, number> };
+    plan?: { plans: number; by_status: Record<string, number>; first_id?: number | null };
     execute?: { interrupted: number[]; running: number[]; execution_blocked: boolean; planned: number[] };
   };
 }
@@ -258,6 +258,7 @@ export interface GroupDetail extends GroupItem {
 
 export interface KindSummary {
   label: string;
+  first_id?: number | null;
   groups: number;
   files: number;
   confirmed: number;

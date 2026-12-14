@@ -206,10 +206,12 @@ def _session_brief(path: Path) -> dict:
             size += Path(str(path) + extra).stat().st_size
         except OSError:
             pass
-    info: dict[str, Any] = {"id": sid, "db_path": str(path), "db_bytes": size}
+    info: dict[str, Any] = {"id": sid, "db_path": str(path), "db_bytes": size,
+                            "plans": {}, "executions": {}, "undoable": 0}
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         try:
+            _read_progress(conn, info)
             meta = {k: v for k, v in conn.execute("SELECT key, value FROM meta")}
             gen = int(meta.get("scan_generation") or 0)
             n = conn.execute("SELECT COUNT(*) FROM files WHERE seen_gen=?", (gen,)).fetchone()[0]
@@ -222,39 +224,29 @@ def _session_brief(path: Path) -> dict:
     except sqlite3.Error as exc:
         info["error"] = f"調査の記録ファイルを読めません（{exc}）"
     info["in_use"] = not _lock_free(path)
-    info.update(_progress_of(path))
     return info
 
 
-def _progress_of(path: Path) -> dict:
-    """ホームの「どこまで進んだか」と削除の確認に使う、整理案と実行の状態（F21・S2）。表が無ければ空。"""
-    out: dict[str, Any] = {"plans": {}, "executions": {}, "undoable": 0}
+def _read_progress(conn: sqlite3.Connection, out: dict) -> None:
+    """履歴の接続を共用する。古い台帳に整理案や実行の表がなければ初期値のまま。"""
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        out["plans"] = {k or "": n for k, n in conn.execute("SELECT status, COUNT(*) FROM plans GROUP BY status")}
     except sqlite3.Error:
-        return out
+        pass
     try:
-        try:
-            out["plans"] = {k or "": n for k, n in conn.execute("SELECT status, COUNT(*) FROM plans GROUP BY status")}
-        except sqlite3.Error:
-            pass
-        try:
-            ex: dict[str, int] = {}
-            undoable = 0
-            for kind, status, n in conn.execute("SELECT kind, status, COUNT(*) FROM executions GROUP BY kind, status"):
-                if status == "planned":
-                    continue
-                key = f"{kind}:{status}"
-                ex[key] = ex.get(key, 0) + n
-                if kind in ("organize", "quarantine") and status in ("done", "interrupted", "running"):
-                    undoable += n
-            out["executions"] = ex
-            out["undoable"] = undoable
-        except sqlite3.Error:
-            pass
-    finally:
-        conn.close()
-    return out
+        ex: dict[str, int] = {}
+        undoable = 0
+        for kind, status, n in conn.execute("SELECT kind, status, COUNT(*) FROM executions GROUP BY kind, status"):
+            if status == "planned":
+                continue
+            key = f"{kind}:{status}"
+            ex[key] = ex.get(key, 0) + n
+            if kind in ("organize", "quarantine") and status in ("done", "interrupted", "running"):
+                undoable += n
+        out["executions"] = ex
+        out["undoable"] = undoable
+    except sqlite3.Error:
+        pass
 
 
 def _lock_free(db_path: Any) -> bool:
@@ -266,8 +258,12 @@ def _lock_free(db_path: Any) -> bool:
 
 
 def session_list(ctx: Context, params: dict) -> dict:
-    items = [_session_brief(p) for p in sorted(paths.sessions_dir().glob("s-*.sqlite"), reverse=True)
-             if paths.valid_session_id(p.stem)]
+    # 出力画面で開いている調査の容量を出すために、過去の調査をすべて開かない。
+    if _bool(params, "current_only"):
+        items = [_session_brief(ctx.ledger.path)] if ctx.ledger is not None else []
+    else:
+        items = [_session_brief(p) for p in sorted(paths.sessions_dir().glob("s-*.sqlite"), reverse=True)
+                 if paths.valid_session_id(p.stem)]
     return {"items": items, "total": len(items), "current": ctx.session_id}
 
 
@@ -345,6 +341,7 @@ def session_state(ctx: Context, params: dict) -> dict:
     gen = current_generation(c)
     root = get_meta(c, "root")
     scan_running = running is not None and running.kind == "scan"
+    risks = ctx.root_risks()
     st = {
         "open": True, "session_id": ctx.session_id, "root": root, "root_exists": os.path.isdir(root or ""),
         "db_path": str(ctx.ledger.path), "created_at": get_meta(c, "created_at"),
@@ -354,8 +351,8 @@ def session_state(ctx: Context, params: dict) -> dict:
         "scan_finished_at": get_meta(c, "scan_finished_at") or None,
         "scan_interrupted": phase in PHASES and not completed and not scan_running,
         "file_count": c.execute("SELECT COUNT(*) FROM files WHERE seen_gen=?", (gen,)).fetchone()[0],
-        "root_risks": ctx.root_risks(),
-        "execution_blocked": bool(ctx.root_risks()),
+        "root_risks": risks,
+        "execution_blocked": bool(risks),
         "schema_version": get_meta(c, "schema_version"),
         "migration": ctx.ledger.migration,
         "running_job": running.status() if running else None,

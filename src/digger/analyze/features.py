@@ -622,7 +622,7 @@ def boilerplate_lines(lines: dict[int, LineStat], n_files: int, settings: dict[s
 
 # ------------------------------------------------------------------ 2 回目：スケッチ
 def second_pass(conn: sqlite3.Connection, files: dict[int, FileFeat], boiler: set[int], settings: dict[str, Any],
-                tick: Callable[[int], None] | None = None) -> None:
+                tick: Callable[[int], None] | None = None, *, cache: similarity.ShingleCache | None = None) -> None:
     k = int(settings["shingle_chars"])
     sk = int(settings["sketch_k"])
     min_line = int(settings["boilerplate_min_line_chars"])
@@ -635,6 +635,8 @@ def second_pass(conn: sqlite3.Connection, files: dict[int, FileFeat], boiler: se
         sh = similarity.shingles(similarity.body_string(text, boiler, min_line), k)
         f = files[fid]
         f.n_shingles = len(sh)
+        if cache is not None and content_ok(f, settings):
+            cache.remember(fid, sh)
         f.sketch = array("I", similarity.sketch_of(sh, sk))   # 整数の配列（list より 10 倍小さい。10 万件のメモリ）
 
 

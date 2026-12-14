@@ -45,10 +45,19 @@ def settings(conn: sqlite3.Connection) -> dict[str, Any]:
     return defaults.effective(conn)
 
 
-def get_plan(conn: sqlite3.Connection, plan_id: int | None) -> sqlite3.Row:
+# 整理案の概要にはファイルごとのタグ・理由・記録は不要。数 MB に及ぶ JSON を
+# 一覧やフォルダの展開のたびに Python の辞書へ展開しない。編集は必ず元の行を使う。
+BRIEF_SELECT = """SELECT id, name, levels_json, status, created_at, updated_at,
+    CASE WHEN json_valid(options_json)
+         THEN json_remove(options_json,'$.tags','$.why_here','$.unsure','$.records')
+         ELSE '{}' END AS options_json FROM plans"""
+
+
+def get_plan(conn: sqlite3.Connection, plan_id: int | None, *, brief: bool = False) -> sqlite3.Row:
     if plan_id is None:
         raise ApiError("bad_params", "plan_id を指定してください")
-    row = conn.execute("SELECT * FROM plans WHERE id=?", (plan_id,)).fetchone()
+    query = BRIEF_SELECT if brief else "SELECT * FROM plans"
+    row = conn.execute(query + " WHERE id=?", (plan_id,)).fetchone()
     if row is None:
         raise ApiError("not_found", f"整理案 {plan_id} はありません")
     return row

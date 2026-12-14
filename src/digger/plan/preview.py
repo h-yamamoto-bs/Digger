@@ -49,7 +49,7 @@ def node_out(r: sqlite3.Row, cap: int | None = None) -> dict[str, Any]:
 def plan_level(conn: sqlite3.Connection, plan_id: int, level: int, offset: int, limit: int,
                sort: str | None, order: str | None, status: Any = None, q: str = "") -> dict[str, Any]:
     from .review import level_state
-    p = store.get_plan(conn, plan_id)
+    p = store.get_plan(conn, plan_id, brief=True)
     brief = store.plan_brief(conn, p)
     depth = int(brief["review_levels"])
     if level == 0 and brief["style"]:
@@ -117,8 +117,9 @@ def plan_check_files(conn: sqlite3.Connection, plan_id: int, level: int | None, 
     （last_level 以上なら、それより深いものも）。node_id を渡すとそのフォルダの下のもの。理由は why_here
     （最後の置き場所について書いた 1 文）と check_reason。"""
     p = store.get_plan(conn, plan_id)
-    unsure = (loads(p["options_json"], {}) or {}).get("unsure", {}) or {}
-    why = _why_lookup(conn, plan_id)
+    opts = loads(p["options_json"], {}) or {}
+    unsure = opts.get("unsure") or {}
+    why = opts.get("why_here") or {}
     by_level = {int(lv): int(n) for lv, n in conn.execute(
         """SELECT n.level, COUNT(*) FROM plan_items i JOIN plan_nodes n ON n.id=i.node_id
            WHERE i.plan_id=? AND i.source='check' AND i.action='place' GROUP BY n.level""", (plan_id,))}
@@ -156,7 +157,7 @@ def plan_check_files(conn: sqlite3.Connection, plan_id: int, level: int | None, 
 
 def plan_tree(conn: sqlite3.Connection, plan_id: int, node_id: int | None, offset: int, limit: int,
               search: str = "", sort: str = "tree") -> dict[str, Any]:
-    p = store.get_plan(conn, plan_id)
+    p = store.get_plan(conn, plan_id, brief=True)
     columns = {"tree": "json_extract(basis_json,'$.order')", "files": "desc_files DESC, rel_path",
                "name": "name, rel_path", "check": "rel_path"}
     if sort not in columns:
@@ -331,12 +332,22 @@ def destinations(conn: sqlite3.Connection, plan_id: int, node_id: int | None, re
         return {"total": len(ranked), "items": [{"reason": v, "count": num} for v, num in ranked[offset:offset+limit]],
                 "offset": offset, "limit": limit}
     join, extra = (_REC_SORT_JOIN, [plan_id]) if sort == "record" else ("", [])
-    # 並べ替えるのは番号と並び順の列だけ。件数のために全件の本文・タグをもう一度検索しない。
-    page = conn.execute(f"""SELECT i.file_id, COUNT(*) OVER () {base} {join} WHERE {cond}
-                            ORDER BY {sorts[sort]}, f.id LIMIT ? OFFSET ?""", [*extra, *args, limit, offset]).fetchall()
-    total = page[0][1] if page else 0
-    if offset and not page:
+    if sort == "dest" and view == "all" and node_id is None and node_ids is None and not q.strip() and not offset:
+        # 最初の画面はフォルダ順に必要な分だけ読む。全件を並べる窓関数を避け、
+        # 件数は同じ結合で別に数える（再調査後に参照先を失った行を含めない）。
         total = conn.execute(f"SELECT COUNT(*) {base} WHERE {cond}", args).fetchone()[0]
+        page = conn.execute(f"""SELECT i.file_id FROM plan_nodes n
+                                CROSS JOIN plan_items i INDEXED BY ix_plan_items_node ON i.node_id=n.id
+                                CROSS JOIN files f ON f.id=i.file_id WHERE {cond}
+                                ORDER BY {sorts[sort]}, f.id LIMIT ?""", [*args, limit]).fetchall()
+    else:
+        # 絞り込み時は件数のために全件の本文・タグをもう一度検索しない。
+        page = conn.execute(f"""SELECT i.file_id, COUNT(*) OVER () {base} {join} WHERE {cond}
+                                ORDER BY {sorts[sort]}, f.id LIMIT ? OFFSET ?""",
+                            [*extra, *args, limit, offset]).fetchall()
+        total = page[0][1] if page else 0
+        if offset and not page:
+            total = conn.execute(f"SELECT COUNT(*) {base} WHERE {cond}", args).fetchone()[0]
     # CROSS JOIN でページの番号から引く。逆順だと SQLite の版によって全件 × ページ件数を走査する。
     rows = conn.execute("""SELECT i.*, f.rel_path, f.name, f.ext, f.size, f.mtime_ns, f.state, f.reason, f.noise,
                            e.status AS xs, n.rel_path AS node_path

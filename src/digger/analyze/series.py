@@ -462,9 +462,9 @@ class SeriesDetector:
         k = int(self.s["sketch_k"])
         low_th = min(self.th_cand, self.th_cont_sim)
         min_shared = max(3, int(k * low_th * 0.5))
-        for a, b, _n in similarity.sketch_pairs(sketches, min_shared, int(self.s["sketch_max_posting"])):
-            if similarity.sketch_jaccard(sketches[a], sketches[b], k) >= low_th * 0.6:
-                pairs.add(pk(a, b))
+        for a, b in similarity.similar_sketches(sketches, min_shared, int(self.s["sketch_max_posting"]),
+                                                k, low_th * 0.6):
+            pairs.add(pk(a, b))
         # 名前の違いが版・回次・時点の短い表記だけの組：同じフォルダか近いフォルダの中で
         by_dir: dict[str, list[int]] = defaultdict(list)
         for fid, f in self.files.items():

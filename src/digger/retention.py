@@ -76,9 +76,11 @@ def _groups(conn: sqlite3.Connection, kind: str, gid: int | None = None) -> Iter
     # 写しが多いときも同じ内容ごとに 1 回だけ数える（自己結合で全組を作らない）。
     hashes = "" if gid is None else """ AND f.sha256 IN (
         SELECT f0.sha256 FROM group_members m0 JOIN files f0 ON f0.id=m0.file_id WHERE m0.group_id=?)"""
-    overlaps = {r[0]: bool(r[1]) for r in conn.execute("""
+    # 詳細画面は選んだ組のハッシュから検索する。全組の集計時は SQLite が決めた結合順を使う。
+    join = "CROSS JOIN" if gid is not None else "JOIN"
+    overlaps = {r[0]: bool(r[1]) for r in conn.execute(f"""
         SELECT f.sha256, COUNT(DISTINCT CASE WHEN g.kind<>'template' THEN g.id END)>1
-        FROM files f JOIN group_members m ON m.file_id=f.id JOIN groups g ON g.id=m.group_id
+        FROM files f {join} group_members m ON m.file_id=f.id {join} groups g ON g.id=m.group_id
         WHERE f.sha256 IS NOT NULL AND g.kind IN ('series','record','template')
         AND COALESCE(g.status,'auto') NOT IN ('candidate','dismissed')""" + hashes +
         " GROUP BY f.sha256 HAVING COUNT(DISTINCT g.id)>1", args)}

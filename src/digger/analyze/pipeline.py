@@ -55,11 +55,11 @@ def detect(conn: sqlite3.Connection, settings: dict[str, Any], progress: Any = N
     boiler = features.boilerplate_lines(lines, n, settings)
     del lines
     p.update(phase="analyze_sketch", done=0, total=n, label="分析：特徴の計算（2/2）")
-    features.second_pass(conn, files, boiler, settings, tick)
-    t1 = time.monotonic()
-    p.update(phase="analyze_groups", done=0, total=4, label="分析：まとまりの判定")
     cap, budget = int(settings["similarity_cache_files"]), int(settings["similarity_cache_shingles"])
     cache = similarity.ShingleCache(features.shingle_loader(conn, boiler, settings), cap, budget)
+    features.second_pass(conn, files, boiler, settings, tick, cache=cache)
+    t1 = time.monotonic()
+    p.update(phase="analyze_groups", done=0, total=4, label="分析：まとまりの判定")
     ctx = PairContext(files, settings, cache)
     ctx.text = lambda fid: features.load_text(conn, fid)   # 記入欄だけが違う記録の見分け（series の T1）
     sd = SeriesDetector(ctx)

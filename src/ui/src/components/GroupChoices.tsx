@@ -13,7 +13,7 @@ type Outcome = { changed: number; skipped: number; layout_changed: boolean };
 export type OpenDuplicates = (scope: "all" | DuplicateTarget) => void;
 
 function useDecision(kind: string, token: string | undefined, groupId?: number) {
-  const job = useApp(s => s.job);
+  const busy = useApp(s => Boolean(s.job));
   const stale = useApp(s => s.groupSummary?.analysis.stale_reason);
   const refresh = useApp(s => s.refresh);
   const act = useAction();
@@ -24,7 +24,7 @@ function useDecision(kind: string, token: string | undefined, groupId?: number) 
     await refresh();
     return result;
   });
-  return { save, busy: act.busy || !!job || !!stale, error: act.error };
+  return { save, busy: act.busy || busy || !!stale, error: act.error };
 }
 
 export function GroupChoice({ group: g, openDups }: { group: GroupDetail; openDups: OpenDuplicates }) {

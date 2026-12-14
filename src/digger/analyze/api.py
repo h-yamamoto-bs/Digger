@@ -103,6 +103,7 @@ def group_summary(ctx: Context, params: dict) -> dict:
     c = ctx.conn
     s = inventory.summary(c)
     kinds = {}
+    include_first = _bool(params, "include_first")
     for kind in KINDS:
         row = c.execute(
             """SELECT COUNT(*) AS n,
@@ -110,15 +111,19 @@ def group_summary(ctx: Context, params: dict) -> dict:
                       SUM(CASE WHEN status='dismissed' THEN 1 ELSE 0 END) AS dismissed,
                       SUM(CASE WHEN status='candidate' THEN 1 ELSE 0 END) AS candidates
                FROM groups WHERE kind=?""", (kind,)).fetchone()
-        files = c.execute("""SELECT COUNT(DISTINCT m.file_id) FROM group_members m JOIN groups g ON g.id=m.group_id
-                             WHERE g.kind=? AND COALESCE(g.status,'auto') NOT IN ('dismissed','candidate')""",
-                          (kind,)).fetchone()[0]
+        files = s["groups"].get(kind, {}).get("files", 0)
         cfiles = c.execute("""SELECT COUNT(DISTINCT m.file_id) FROM group_members m JOIN groups g ON g.id=m.group_id
                               WHERE g.kind=? AND g.status='candidate'""", (kind,)).fetchone()[0]
         kinds[kind] = {"label": KIND_LABEL[kind],
                        "groups": (row["n"] or 0) - (row["dismissed"] or 0) - (row["candidates"] or 0),
                        "files": files, "confirmed": row["confirmed"] or 0, "dismissed": row["dismissed"] or 0,
                        "candidates": row["candidates"] or 0, "candidate_files": cfiles}
+        if include_first:
+            # 既定の一覧と同じ順。番号は詳細の先読み専用で、実際に表示する行は一覧で確かめる。
+            first = c.execute("""SELECT id FROM groups WHERE kind=?
+                                 AND COALESCE(status,'auto') NOT IN ('dismissed','candidate')
+                                 ORDER BY file_count DESC, id LIMIT 1""", (kind,)).fetchone()
+            kinds[kind]["first_id"] = first[0] if first else None
     last = _last_run(c)
     summary = loads(last["summary_json"], {}) if last else {}
     t = s["totals"]
@@ -128,6 +133,7 @@ def group_summary(ctx: Context, params: dict) -> dict:
                             AND COALESCE(reason,'') NOT IN ('reparse_point','cloud_placeholder')""").fetchone()[0]
     extra = t["duplicate_file_count"] - t["duplicate_group_count"]
     return {
+        **({"inventory": s} if _bool(params, "include_inventory") else {}),
         "kinds": kinds,
         "output": output,
         "output_estimate": max(0, eligible - extra - output["series"]["older_unique"]),
@@ -234,8 +240,8 @@ def group_detail(ctx: Context, params: dict) -> dict:
             "extract_status": r["xs"], "warnings": loads(r["xw"], []) or [], "unanalyzed_reason": ur,
             "excerpt": r["excerpt"] if r["xs"] == "ok" else None,
             "excerpt_missing_reason": None if r["xs"] == "ok" else (r["xr"] or ur or "本文を抽出していません")})
-    ovs = [o for o in overrides.listing(c) if o["kind"] == g["kind"] and
-           (o["gkey"] == g["gkey"] or (o["payload"] or {}).get("from") == g["gkey"])]
+    ovs = [o for o in overrides.listing(c, kind=g["kind"]) if
+           o["gkey"] == g["gkey"] or (o["payload"] or {}).get("from") == g["gkey"]]
     out = _group_brief(c, g)
     if not offset:
         out["output"] = retention.detail(c, g["kind"], gid)

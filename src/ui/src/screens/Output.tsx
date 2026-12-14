@@ -1,7 +1,7 @@
 import { Button, Checkbox, Dropdown, Field, Input, Option, Text } from "@fluentui/react-components";
 import { ArrowExportRegular, DeleteRegular, DocumentArrowRightRegular, FolderOpenRegular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
-import { call, userMessage } from "../api/client";
+import { call, readView, userMessage, views } from "../api/client";
 import type { AppInfo, ExecBrief, PlanBrief, PlanNode, SessionItem } from "../api/types";
 import { ErrorBar, InfoBar, useAction, useCommon } from "../components/common";
 import { bytes, cleanPathInput, dt, execTitle, n } from "../lib/format";
@@ -83,7 +83,7 @@ export function OutputScreen() {
   const session = useApp((x) => x.session);
   const closeSession = useApp((x) => x.closeSession);
   const refresh = useApp((x) => x.refresh);
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [info, setInfo] = useState<AppInfo | null>(() => views.peek<AppInfo>("app_info") ?? null);
   const [me, setMe] = useState<SessionItem | null>(null);
   const [execs, setExecs] = useState<ExecBrief[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export function OutputScreen() {
   const lg = useAction();
 
   useEffect(() => {
-    Promise.all([call<AppInfo>("app_info"), call<{ items: SessionItem[] }>("session_list"), call<{ items: ExecBrief[] }>("execution_list")])
+    Promise.all([readView<AppInfo>("app_info"), readView<{ items: SessionItem[] }>("session_list", { current_only: true }), call<{ items: ExecBrief[] }>("execution_list")])
       .then(([a, l, e]) => {
         setInfo(a);
         setMe(l.items.find((x) => x.id === session?.session_id) ?? null);

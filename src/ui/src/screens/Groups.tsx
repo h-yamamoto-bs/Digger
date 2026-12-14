@@ -29,7 +29,7 @@ import {
 } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
 import { FileIcon } from "../components/FileIcons";
-import { call, userMessage } from "../api/client";
+import { call, readView, userMessage, viewPage } from "../api/client";
 import type { FileItem, GroupDetail, GroupItem, GroupMember, Paged } from "../api/types";
 import { Confidence, ConfirmDialog, ErrorBar, InfoBar, useAction, useCommon } from "../components/common";
 import { NameAndFolder } from "../components/FileBrowser";
@@ -82,12 +82,12 @@ function TwoLine({ top, bottom, title }: { top: React.ReactNode; bottom: React.R
 
 /* ------------------------------------------------------------------ 群の詳細 */
 
+const MEMBER_PAGE_SIZE = 100;
+
 function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChanged: (message: string) => void; openDups: OpenDuplicates }) {
   const s = useCommon();
   const st = useStyles();
   const version = useApp((x) => x.version);
-  const [g, setG] = useState<GroupDetail | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [member, setMember] = useState<GroupMember | null>(null);
   const detail = useRef<HTMLDivElement>(null);
   const inspector = useRef<HTMLDivElement>(null);
@@ -116,37 +116,28 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
   const [sameName, setSameName] = useState<number>(0);
   const act = useAction();
 
-  const loadHead = () =>
-    call<GroupDetail>("group_detail", { id: groupId, limit: 1 })
-      .then((r) => {
-        setG(r);
-        setErr(null);
-        // 候補は、採用の前に代表のファイルと本文の冒頭が見えるよう、最初のファイルを開いておく
-        if (r.status === "candidate" && r.members[0]) setMember((m) => m ?? r.members[0]);
-        // 同じ名前のまとまりが既にある候補は、採用すると同じ名前が 2 つになる（B4。直すのは分析の担当）
-        if (r.status === "candidate") {
-          call<Paged<GroupItem>>("group_list", { kind: r.kind, filter: { status: "active", q: r.name }, limit: 20 })
-            .then((x) => setSameName(x.items.filter((o) => o.name === r.name).length))
-            .catch(() => setSameName(0));
-        } else setSameName(0);
-      })
-      .catch((e) => setErr(userMessage(e)));
-  useEffect(() => {
-    setG(null);
-    setMember(null);
-  }, [groupId]);
-  useEffect(() => {
-    void loadHead();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, version]);
-
-  const members = usePaged<GroupMember>(
-    async (offset, limit) => {
-      const r = await call<GroupDetail>("group_detail", { id: groupId, offset, limit });
-      return { total: r.member_total, items: r.members };
+  // 一覧の最初のページに詳細も含まれる。見出しだけのために別途読み込まない。
+  const members = usePaged<GroupMember, GroupDetail>(
+    (offset, limit) => {
+      const page = viewPage<GroupDetail>("group_detail", { id: groupId, offset, limit });
+      const map = (r: GroupDetail) => ({ total: r.member_total, items: r.members, header: r });
+      return page instanceof Promise ? page.then(map) : map(page);
     },
     [groupId, version],
+    MEMBER_PAGE_SIZE,
   );
+  const g = members.header;
+  useEffect(() => {
+    setSameName(0);
+    if (g?.status !== "candidate") return;
+    // 候補は、採用前に代表のファイルと本文の冒頭を見せ、同名のまとまりがあれば知らせる。
+    if (g.members[0]) setMember(m => m ?? g.members[0]);
+    let current = true;
+    readView<Paged<GroupItem>>("group_list", { kind: g.kind, filter: { status: "active", q: g.name }, limit: 20 })
+      .then(x => { if (current) setSameName(x.items.filter(o => o.name === g.name).length); })
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [g]);
 
   const edit = async (action: string, extra: Record<string, unknown>, done: string) => {
     const r = await act.run(() => call<{ unapplied: unknown[] }>("group_edit", { action, group_id: groupId, ...extra }));
@@ -160,7 +151,7 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
     return r;
   };
 
-  if (err) return <ErrorBar text={err} title="まとまりを読めませんでした" />;
+  if (!g && members.error) return <ErrorBar text={members.error} title="まとまりを読めませんでした" />;
   if (!g) return <Text className={s.muted}>読み込んでいます…</Text>;
   const can = (a: string) => g.allowed_actions.includes(a);
   const dismissOverride = g.overrides.find((o) => o.action === "dismiss" && o.active);
@@ -373,8 +364,8 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
         onCancel={() => setRename(false)}
         onSave={(name) => void edit("rename", { name }, name ? `名前を「${name}」にしました。` : "自動の名前に戻しました。")}
       />
-      <GroupPicker
-        open={merge}
+      {merge && <GroupPicker
+        open
         title={`「${g.name}」へまとめるまとまりを選ぶ`}
         kind={g.kind}
         excludeId={g.id}
@@ -385,9 +376,9 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
         onPick={(o) => void edit("merge", { other_group_id: o.id }, `「${o.name}」をまとめました（「${o.name}」は「使わない」として残ります）。`)}
       >
         <Text size={200}>選んだまとまりのファイルをすべて「{g.name}」に入れます。選んだほうは「使わない」として残ります。</Text>
-      </GroupPicker>
-      <GroupPicker
-        open={moveTo && Boolean(member)}
+      </GroupPicker>}
+      {moveTo && Boolean(member) && <GroupPicker
+        open
         title={`「${member?.name ?? ""}」を入れるまとまりを選ぶ`}
         kind={g.kind}
         kinds={EDIT_KINDS}
@@ -414,7 +405,7 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
         }}
       >
         <MoveModeChoice value={moveMode} onChange={setMoveMode} kind={g.kind} />
-      </GroupPicker>
+      </GroupPicker>}
       <ConfirmDialog
         open={dismiss}
         title="このまとまりを使わないことにしますか"
@@ -457,17 +448,26 @@ function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () =>
   }, [q]);
   useEffect(() => { setSel(null); }, [status, sort]);
   const cand = layer === "candidates";
+  const k = gs?.kinds[kind];
   const list = usePaged<GroupItem>(
-    (offset, limit) =>
-      call<Paged<GroupItem>>("group_list", {
+    (offset, limit) => {
+      const page = viewPage<Paged<GroupItem>>("group_list", {
         kind,
         filter: { status: cand ? "candidate" : status, q: qa || undefined },
         sort,
         order: sort === "name" ? "asc" : "desc",
         offset,
         limit,
-      }),
+      });
+      if (page instanceof Promise && !offset && !sel && !cand && !qa && status === "active" &&
+          sort === "file_count" && k?.first_id && !useApp.getState().job) {
+        void readView<GroupDetail>("group_detail", { id: k.first_id, offset: 0, limit: MEMBER_PAGE_SIZE })
+          .catch(() => undefined);
+      }
+      return page;
+    },
     [kind, status, sort, qa, version, cand],
+    80,
   );
   // 入力直後に行を選んだ場合も、検索結果に残った行のパネルと選択中のファイルは保つ。
   const first = list.get(0)?.id;
@@ -476,7 +476,6 @@ function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () =>
     setSel(id => id && list.loaded().some(x => x.id === id) ? id : first ?? null);
   }, [first, list.loading, list.total, qa]);
   const current = sel ?? first;
-  const k = gs?.kinds[kind];
   const hasLayer = kind !== "dup" && k?.candidates !== undefined;
   const denom = kind === "dup" ? gs?.file_count ?? 0 : gs?.analyzable_count ?? 0;
   return (
@@ -620,7 +619,7 @@ function FilesTab({ mode, onChanged }: { mode: "unclassified" | "unanalyzed"; on
   }, [mode]);
   const filter =
     mode === "unclassified" ? { unclassified: sub || true } : sub ? { unanalyzed_reason: sub } : { unanalyzed: true };
-  const list = usePaged<FileItem>((offset, limit) => call<Paged<FileItem>>("file_list", { filter, offset, limit }), [mode, sub, version]);
+  const list = usePaged<FileItem>((offset, limit) => viewPage<Paged<FileItem>>("file_list", { filter, offset, limit }), [mode, sub, version]);
   const reasons = Object.entries(gs?.unanalyzed.by_reason ?? {}).sort((a, b) => b[1] - a[1]);
   return (
     <div className={s.col}>
@@ -739,8 +738,8 @@ function FilesTab({ mode, onChanged }: { mode: "unclassified" | "unanalyzed"; on
           )}
         </div>
       </div>
-      <GroupPicker
-        open={pick && Boolean(sel)}
+      {pick && Boolean(sel) && <GroupPicker
+        open
         title={`「${sel?.name ?? ""}」を入れるまとまりを選ぶ`}
         kind="series"
         kinds={EDIT_KINDS}
@@ -757,7 +756,7 @@ function FilesTab({ mode, onChanged }: { mode: "unclassified" | "unanalyzed"; on
             onChanged();
           }
         }}
-      />
+      />}
       <CreateGroupDialog
         open={create}
         files={[...checked].map(([id, name]) => ({ id, name }))}
@@ -791,7 +790,7 @@ export function GroupsScreen() {
   const tab = useApp((x) => x.groupsTab);
   const setTab = useApp((x) => x.setGroupsTab);
   const refresh = useApp((x) => x.refresh);
-  const job = useApp((x) => x.job);
+  const busy = useApp((x) => Boolean(x.job));
   const setStage = useApp((x) => x.setStage);
   const [dups, setDups] = useState<"all" | DuplicateTarget | null>(null);
   const [rules, setRules] = useState(false);
@@ -834,7 +833,7 @@ export function GroupsScreen() {
             分析設定
           </Button>
           <Tooltip content="設定と修正を反映して、読み取った記録だけで分析し直します（ファイルは読み直しません）" relationship="description">
-            <Button appearance="subtle" size="small" icon={<ArrowSyncRegular />} disabled={Boolean(job)} onClick={() => void reanalyze()}>
+            <Button appearance="subtle" size="small" icon={<ArrowSyncRegular />} disabled={busy} onClick={() => void reanalyze()}>
               再分析
             </Button>
           </Tooltip>
@@ -884,7 +883,7 @@ export function GroupsScreen() {
           if (needs) setMsg("設定を保存しました。「再分析」を押すと反映します。");
         }}
       />
-      <OverridesDialog open={hist} onClose={() => setHist(false)} onChanged={changed} />
+      {hist && <OverridesDialog open onClose={() => setHist(false)} onChanged={changed} />}
       <DiffDialog open={diff.open} runId={diff.runId} onClose={() => setDiff({ open: false })} />
     </div>
   );
