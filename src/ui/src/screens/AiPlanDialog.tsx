@@ -75,7 +75,7 @@ export function AiPlanDialog({ onClose, onImported }: {
       } catch {
         throw new Error("UTF-8 の JSON ファイルを選んでください。");
       }
-      if (!value.trim()) throw new Error("ファイルが空です。AI の返答を選んでください。");
+      if (!value.trim()) throw new Error("ファイルが空です。Copilot の返答が入ったファイルを選んでください。");
       setSource(file.name); setText(value);
     });
   };
@@ -124,9 +124,9 @@ export function AiPlanDialog({ onClose, onImported }: {
               }}>参照</Button>}
             </div>
             <details className={s.card} open={showExport} onToggle={e => setShowExport(e.currentTarget.open)}>
-              <summary className={s.h3} style={{ cursor: "pointer" }}>1　AI に渡す資料を作る</summary>
+              <summary className={s.h3} style={{ cursor: "pointer" }}>1　Microsoft Copilot に渡す資料を作る</summary>
               <div className={s.col} style={{ marginTop: 8 }}>
-                <Text>input.json を AI に添付し、prompt.txt の内容を送ってください。本文そのものは含みません。</Text>
+                <Text>prompt.txt の指示文と input.json の内容を手動で送ります。本文全体は含みません。</Text>
                 <div className={s.row}>
                   <Button icon={<ArrowExportRegular />} disabled={locked} appearance={kit ? "secondary" : "primary"}
                     onClick={() => void run(true)}>資料とプロンプトを書き出す</Button>
@@ -139,7 +139,7 @@ export function AiPlanDialog({ onClose, onImported }: {
               </div>
             </details>
             <section className={s.card}>
-              <h3 className={s.h3}>2　返答を検査する</h3>
+              <h3 className={s.h3}>2　Copilot の返答を検査する</h3>
               <Text>配置漏れ、重複、階層などを検査します。通った案は未承認で追加され、原本は動きません。</Text>
               <input ref={fileInput} type="file" accept=".json,.txt" hidden onChange={e => {
                 void read(e.target.files?.[0]); e.target.value = "";
@@ -153,14 +153,14 @@ export function AiPlanDialog({ onClose, onImported }: {
                   <Button appearance="subtle" size="small" disabled={locked} onClick={reset}>解除</Button>
                 </>}
               </div>
-              {!source && <Textarea rows={3} resize="vertical" aria-label="AI の返答" value={text}
-                placeholder="または AI が返した JSON を貼り付ける（4 MiB まで）" disabled={locked}
+              {!source && <Textarea rows={3} resize="vertical" aria-label="Microsoft Copilot の返答" value={text}
+                placeholder="または Copilot が返した JSON を貼り付ける（4 MiB まで）" disabled={locked}
                 onChange={(_, d) => { setText(d.value); setRepair(null); setNotice(""); busy.setError(null); }} />}
               {repair && <div ref={result} role="alert" className={s.col}>
                 <InfoBar intent="warning" title="検査で問題が見つかったため、取り込んでいません。">
                   {!!repair.counts.request_mismatch
                     ? "資料と返答の組み合わせを確認してください。調査や分析を更新した場合は、手順 1 からやり直してください。"
-                    : "同じ AI に errors.json を添付し、repair_prompt.txt の内容を送ってください。修正後の JSON をここで再検査できます。"}
+                    : "Copilot の同じチャットに errors.json と repair_prompt.txt の指示文を送ってください。修正後の JSON をここで再検査できます。"}
                 </InfoBar>
                 <div style={{ maxHeight: 135, overflowY: "auto", overflowWrap: "anywhere" }}>
                   {repair.missing > 0 && <div>未配置 {n(repair.missing)} 件（ID {repair.missing_sample.join("、")}{repair.missing > 10 ? " ほか" : ""}）</div>}
