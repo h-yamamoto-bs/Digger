@@ -11,6 +11,7 @@ import difflib
 import math
 import re
 from collections import Counter, defaultdict
+from itertools import combinations
 from typing import Any
 
 from . import normalize, similarity
@@ -62,14 +63,21 @@ class TemplateDetector:
         self.th_fill = float(self.s["template_fill_min_similarity"])
         self.fill: dict[tuple[int, int], str] = {}    # 空欄の様式と記入済みの組 → 足された語
         self.slides: dict[tuple[int, int], float] = {}
+        self.exact: dict[int, tuple] = {}
 
     def eligible(self, f: FileFeat) -> bool:
-        return f.text_ok and len(f.labels) >= self.min_labels_exact
+        return f.layout_eligible(self.min_labels_exact)
 
     def skeleton_ok(self, a: int, b: int) -> bool:
-        """骨組みの一致。項目名が下限（8）未満のファイルは、4 個以上かつ全部一致のときだけ（設計 4.1・旧 8.11）。"""
+        """項目名が少なければ全部一致を要求。3 項目は記入欄の並びも一致する必要がある。"""
+        if self.th > 1.0:
+            return False
         fa, fb = self.files[a], self.files[b]
+        if fa.same_layout(fb) and self.eligible(fa) and self.eligible(fb):
+            return True
         j = label_jaccard(fa, fb)
+        if min(len(fa.labels), len(fb.labels)) < self.min_labels_exact:
+            return False
         if min(len(fa.labels), len(fb.labels)) < self.min_labels:
             return j >= 1.0 and min(len(fa.labels), len(fb.labels)) >= self.min_labels_exact
         return j >= self.th
@@ -77,13 +85,42 @@ class TemplateDetector:
     def pair_ok(self, a: int, b: int) -> bool:
         if not self.ctx.family_ok(a, b):
             return False
+        fa, fb = self.files[a], self.files[b]
+        if fa.form_axis and fb.form_axis:
+            if fa.form_axis != fb.form_axis:
+                return False
+            # 項目名が同じでも、見出しが逆順の表や用途の異なる帳票は分ける。
+            if fa.form_fields != fb.form_fields and set(fa.form_fields) == set(fb.form_fields):
+                return False
+            if fa.family == fb.family == "doc":
+                titles = [normalize.text_key(f.head_line) for f in (fa, fb)]
+                if titles[0] != titles[1] and all(re.fullmatch(r"[一-龥ぁ-んァ-ヶー]{1,24}(?:書|票|届|台帳|明細|報告)", t)
+                                                 for t in titles):
+                    return False
         k = (min(a, b), max(a, b))
         if k in self.fill or k in self.slides:
             return True
         return self.skeleton_ok(a, b)
 
     def candidates(self, ids: list[int], t: float) -> set[tuple[int, int]]:
-        return label_candidates(self.files, ids, t, int(self.s.get("pair_bucket_max", 80)), int(self.s.get("pair_window", 10)))
+        if t > 1.0:
+            return set()
+        cap, window = int(self.s.get("pair_bucket_max", 80)), int(self.s.get("pair_window", 10))
+        pairs = label_candidates(self.files, ids, t, cap, window)
+        # シート名が取引先名などの場合、項目名と同列に数えると比較の手前で落ちる。
+        layouts: dict[tuple[str, tuple[str, ...]], list[int]] = defaultdict(list)
+        for i in ids:
+            f = self.files[i]
+            if f.form_fields:
+                layouts[f.form_axis, f.form_fields].append(i)
+        for bucket in layouts.values():
+            pairs.update(similarity.capped_pairs(bucket, cap, window))
+            if len(bucket) > cap:
+                for i in bucket:
+                    f = self.files[i]
+                    self.exact[i] = (f.family, f.form_axis, f.form_fields, f.labels,
+                                     normalize.text_key(f.head_line) if f.family == "doc" else "")
+        return pairs
 
     def fill_pair(self, a: int, b: int) -> str | None:
         """空欄の様式と記入済み（設計 4.1・旧 8.11 の 4）：内容がほぼ同じか片方が他方を含み、片方の名前に相手先・番号・人名などが
@@ -149,14 +186,16 @@ class TemplateDetector:
                         edges.append((r, k[0], k[1]))
         cand_edges: list[tuple[float, int, int]] = []
         for a, b in self.candidates(ids, t):
-            j = label_jaccard(self.files[a], self.files[b])
+            fa, fb = self.files[a], self.files[b]
+            j = 1.0 if fa.same_layout(fb) else label_jaccard(fa, fb)
             if j < t:
                 continue
             if self.pair_ok(a, b):
                 edges.append((j, a, b))
             elif self.few_label_pair(a, b):
                 cand_edges.append((j, a, b))
-        clusters = similarity.complete_linkage({x for _j, a, b in edges for x in (a, b)}, edges, self.pair_ok)
+        clusters = similarity.complete_linkage({x for _j, a, b in edges for x in (a, b)}, edges, self.pair_ok,
+                                               equivalent=self.exact)
         groups: list[Group] = []
         used: set[str] = set()
         for c in clusters:
@@ -172,6 +211,8 @@ class TemplateDetector:
         """候補（設計 4.1・旧 8.11）：項目名が少ない様式（4〜7 個）で、骨組みが 0.7 以上一致し、同じか近いフォルダにある組。
         名前に頼らない手がかり（書式とフォルダ）。項目名が少ないと定型の見出しだけの一致もあるので、まとまりにはしない。"""
         fa, fb = self.files[a], self.files[b]
+        if self.skeleton_ok(a, b):
+            return False    # 配置や題名の不一致で外した組を候補で復活させない
         if not self.ctx.family_ok(a, b) or not near_folders(fa, fb):
             return False
         if min(len(fa.labels), len(fb.labels)) < self.min_labels_exact:
@@ -184,7 +225,7 @@ class TemplateDetector:
         ok = {(min(a, b), max(a, b)) for _j, a, b in edges}
         clusters = similarity.complete_linkage({x for _j, a, b in edges for x in (a, b)}, edges,
                                                lambda a, b: (min(a, b), max(a, b)) in ok or self.pair_ok(a, b)
-                                               or self.few_label_pair(a, b))
+                                               or self.few_label_pair(a, b), equivalent=self.exact)
         out: list[Group] = []
         for c in clusters:
             if len({in_group.get(x, -1 - x) for x in c}) <= 1:
@@ -203,8 +244,16 @@ class TemplateDetector:
         return out
 
     def _build(self, c: list[int], used: set[str]) -> Group:
-        avg = {i: sum(label_jaccard(self.files[i], self.files[j]) for j in c if j != i) / (len(c) - 1) for i in c}
-        ranked = sorted(c, key=lambda i: (-avg[i], self.files[i].depth, self.files[i].rel_path))
+        first = self.files[c[0]]
+        # 同じ見出しの表が何千件あっても、全組の一致率は 1。先頭の別ファイルだけで説明できる。
+        identical = bool(first.labels) and all(self.files[i].labels == first.labels for i in c)
+
+        def rank(i: int) -> tuple:
+            avg = 1.0 if identical else sum(label_jaccard(self.files[i], self.files[j])
+                                             for j in c if j != i) / (len(c) - 1)
+            return (-avg, self.files[i].depth, self.files[i].rel_path)
+
+        ranked = sorted(c, key=rank)
         reps = ranked[:3]
         gkey = self.files[reps[0]].file_key
         if gkey in used:
@@ -219,7 +268,7 @@ class TemplateDetector:
         name = self._name(c, lc, disp)
         mev: dict[int, dict[str, Any]] = {}
         for i in c:
-            others = [j for j in c if j != i]
+            others = [c[1] if i == c[0] else c[0]] if identical else [j for j in c if j != i]
             best = max(others, key=lambda j: label_jaccard(self.files[i], self.files[j]))
             jj = label_jaccard(self.files[i], self.files[best])
             shared = sorted(self.files[i].labels & self.files[best].labels, key=lambda x: (-lc[x], x))
@@ -242,12 +291,17 @@ class TemplateDetector:
                 text = (f"スライドの題の並びの {pct(self.slides[(min(i, slide_j), max(i, slide_j))])}% が"
                         f"「{self.files[slide_j].name}」と一致")
             mev[i] = ev("skeleton", "medium", text, similarity=jj, shared_labels=len(shared))
+        same_layout = all(first.same_layout(self.files[i]) for i in c)
+        if len(c) ** 2 < len(self.fill):
+            has_fill = any(pair in self.fill for pair in combinations(sorted(c), 2))
+        else:
+            members_set = set(c)
+            has_fill = any(a in members_set and b in members_set for a, b in self.fill)
         gev = ev("template", "medium",
                  f"同じ書式とみられる {len(c)} 件。一致：項目名（共通 {len(common)} 個。{quote_list(common_disp)} など）"
-                 + ("・空欄の様式と記入済みの名前" if any((min(i, j), max(i, j)) in self.fill for i in c for j in c if i < j)
-                    else "")
+                 + ("・空欄の様式と記入済みの名前" if has_fill else "")
                  + "。一致しないもの：記入された内容",
-                 reps=reps, common_labels=common_disp[:20], method="rules")
+                 reps=reps, common_labels=common_disp[:20], same_layout=same_layout, method="rules")
         members = shallow_order(self.files, c)
         return Group("template", gkey, members, reps, mev, gev, name)
 

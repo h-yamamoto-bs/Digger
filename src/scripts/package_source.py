@@ -21,12 +21,13 @@ FILES = (
 PREVIEWS = (
     "home-start", "survey", "duplicates", "plan-start", "plan-default", "plan-light", "plan-dark", "plan-compact",
     "plan-100k", "reason-100k", "folder-checks", "plan-search", "branch-move", "approval",
-    "folder-tree", "folder-selected", "folder-output",
+    "folder-tree", "folder-selected", "folder-output", "group-versions", "group-ratio",
 )
 INTRO = """# Digger | フォルダ探索アプリ
 
 業務フォルダをローカルで調べ、整理後の階層を確認し、選んだフォルダを ZIP・コピー・移動で出力できます。
-重複は残すファイルを選んで整理できます。
+「まとまり」で重複を削除するか、版違いをすべて出力するか最新版だけにするかを選べます。
+同じ様式に別々の内容を記入した書類は一緒にまとめ、出力するファイルとしないファイルを件数と割合で表示します。
 
 ## 起動方法
 

@@ -94,9 +94,8 @@ _WORD_FINAL = {"最終", "確定", "締結", "完成", "承認済", "承認済�
 _VERSION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"第\s*(\d+(?:\.\d+)*)\s*[版稿]"), "num"),
     # 英字で始まる版の数字は、直後に英字が続けば版ではない（「v1ewer」）
-    (re.compile(r"(?i)rev\.?\s*(\d+(?:\.\d+)*)(?![A-Za-z])"), "num"),
+    (re.compile(r"(?i)(?:rev(?:ision)?|ver(?:sion)?|バージョン)\.?\s*(\d+(?:\.\d+)*)(?![A-Za-z])"), "num"),
     (re.compile(r"(?i)rev\.?\s*([A-Z])(?![A-Za-z])"), "letter"),
-    (re.compile(r"(?i)ver\.?\s*(\d+(?:\.\d+)*)(?![A-Za-z])"), "num"),
     (re.compile(r"(?i)v\.?(\d+(?:\.\d+)*)(?![A-Za-z])"), "num"),
     (re.compile(r"^(?:コピー\s*~\s*|(?i:copy)\s+of\s+)"), "copy"),
     (re.compile(r"\s*-\s*(?:コピー|(?i:copy))(?:\s*\((\d+)\))?$"), "copy"),

@@ -34,12 +34,14 @@ import type { FileItem, GroupDetail, GroupItem, GroupMember, Paged } from "../ap
 import { Confidence, ConfirmDialog, ErrorBar, InfoBar, useAction, useCommon } from "../components/common";
 import { NameAndFolder } from "../components/FileBrowser";
 import { FilePanel } from "../components/FilePanel";
+import { AllChoices, GroupChoice, type OpenDuplicates } from "../components/GroupChoices";
+import { OutputRatio } from "../components/OutputRatio";
 import { usePaged } from "../components/usePaged";
 import { VirtualTable } from "../components/VirtualTable";
 import { KIND_LABEL, KIND_SHORT, bytes, dt, n, of, plain, unanalyzedLabel, WARNING_LABEL } from "../lib/format";
 import { useApp } from "../store";
 import { analyzeOnly, scanAndAnalyze } from "./Survey";
-import { DuplicateReview } from "./DuplicateReview";
+import { DuplicateReview, type DuplicateTarget } from "./DuplicateReview";
 import { CreateGroupDialog, DiffDialog, GroupPicker, MoveModeChoice, OverridesDialog, RenameDialog, RulesDialog, statusText } from "./groupDialogs";
 
 const useStyles = makeStyles({
@@ -80,7 +82,7 @@ function TwoLine({ top, bottom, title }: { top: React.ReactNode; bottom: React.R
 
 /* ------------------------------------------------------------------ 群の詳細 */
 
-function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChanged: (message: string) => void; openDups: (path: string) => void }) {
+function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChanged: (message: string) => void; openDups: OpenDuplicates }) {
   const s = useCommon();
   const st = useStyles();
   const version = useApp((x) => x.version);
@@ -182,6 +184,7 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
           </Badge>
         </div>
       </div>
+      <GroupChoice group={g} openDups={openDups} />
       <div className="dg-group-evidence">{plain(g.evidence_text)}</div>
       <Text size={200} className={s.muted}>
         {n(g.file_count)} 件・{bytes(g.total_bytes)}
@@ -271,10 +274,6 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
           回ごとに 1 件ずつ増える記録です。どの回も要るので、いちばん新しいものを選んだり、古い回を片付けたりはしません。整理案では同じフォルダに回の順で並べます。
         </Text>
       )}
-      {isDup && g.members[0] && <div className={s.row}>
-        <Button size="small" onClick={() => openDups(g.members[0].rel_path)}>この組の重複を整理</Button>
-        <Text size={200} className={s.muted}>残すファイルを選べます</Text>
-      </div>}
       <ErrorBar text={act.error} title="修正できませんでした" />
 
       <Text weight="semibold">
@@ -302,9 +301,10 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
                 top={
                   <>
                     {m.name}
-                    {m.role === "rep" && isDup ? "（整理先に置く 1 件）" : ""}
+                    {m.role === "rep" && isDup ? "（代表）" : ""}
                     {/* 定期の記録は回ごとに要る記録なので、いちばん新しいものの印は付けない */}
                     {g.kind === "series" && m.evidence?.latest ? "（いちばん新しい版）" : ""}
+                    {g.output?.mode === "latest" && !m.evidence?.latest ? "（出力しない）" : ""}
                     {g.kind === "record" && m.evidence?.order ? `（${n(m.evidence.order)} 回目）` : ""}
                     {m.source === "user" ? "（あなたが入れた）" : ""}
                   </>
@@ -433,7 +433,7 @@ function GroupPanel({ groupId, onChanged, openDups }: { groupId: number; onChang
 
 /* ------------------------------------------------------------------ 種類ごとの一覧 */
 
-function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () => void; openDups: (path: string) => void }) {
+function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () => void; openDups: OpenDuplicates }) {
   const s = useCommon();
   const st = useStyles();
   const gs = useApp((x) => x.groupSummary);
@@ -499,7 +499,6 @@ function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () =>
           </TabList>
         )}
         {!hasLayer && <Text size={200}>{n(k?.groups)} 組　{n(k?.files)} / {n(denom)} 件</Text>}
-        {kind === "dup" && <Button size="small" appearance="primary" onClick={() => openDups("")}>重複を整理</Button>}
         <div className="dg-spacer" />
             <Input
               size="small"
@@ -541,6 +540,8 @@ function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () =>
               <Option value="status">状態の順</Option>
             </Dropdown>
       </div>
+      {gs && (kind === "series" || kind === "dup") && !cand && !q && !qa && status === "active" &&
+        <AllChoices kind={kind} summary={gs} openDups={openDups} />}
       {note ? <Text size={200} role="status" style={{ color: tokens.colorPaletteGreenForeground1, overflowWrap: "anywhere" }}>
         {note}
       </Text> : cand && <Text className={s.muted} size={200}>候補は採用するまで整理案に使いません。</Text>}
@@ -567,7 +568,11 @@ function KindTab({ kind, onChanged, openDups }: { kind: string; onChanged: () =>
                       {g.name}
                       {g.status !== "auto" && g.status !== "candidate" ? `（${statusText(g.status)}）` : ""}
                     </span>
-                    <span className={st.sub}>{g.reps[0]?.rel_path}</span>
+                    <span className={st.sub}>
+                      {g.output_mode && <b className="dg-choice-mark">
+                        {{ keep: "削除しない", latest: "最新だけ", all: "すべて残す" }[g.output_mode]}</b>}
+                      {g.latest_path ?? g.reps[0]?.rel_path}
+                    </span>
                   </div>
                 ),
               },
@@ -788,7 +793,7 @@ export function GroupsScreen() {
   const refresh = useApp((x) => x.refresh);
   const job = useApp((x) => x.job);
   const setStage = useApp((x) => x.setStage);
-  const [dups, setDups] = useState<string | null>(null);
+  const [dups, setDups] = useState<"all" | DuplicateTarget | null>(null);
   const [rules, setRules] = useState(false);
   const [hist, setHist] = useState(false);
   const [diff, setDiff] = useState<{ open: boolean; runId?: number | null }>({ open: false });
@@ -816,12 +821,14 @@ export function GroupsScreen() {
 
   return (
     <div className={s.page + " dg-groups"}>
-      {dups !== null && <DuplicateReview initialSearch={dups} onClose={() => setDups(null)} onRescan={() => {
+      {dups !== null && <DuplicateReview target={dups === "all" ? undefined : dups} onClose={() => setDups(null)} onRescan={() => {
         void scanAndAnalyze({}).then(setMsg, e => setErr(userMessage(e)));
       }} />}
       <div className="dg-page-heading">
-        <h1 className={s.h2}>まとまり</h1>
+        <h1 className={s.h2} title={`分析日時 ${dt(gs.analysis.finished_at)}`}>まとまり</h1>
         <Text size={200} className={s.muted}>分析日時 {dt(gs.analysis.finished_at)}</Text>
+        {!stale && gs.output_estimate != null &&
+          <OutputRatio label="出力の見込み" total={gs.file_count} included={gs.output_estimate} />}
         <div className={s.row}>
           <Button appearance="subtle" size="small" icon={<SettingsRegular />} onClick={() => setRules(true)}>
             分析設定

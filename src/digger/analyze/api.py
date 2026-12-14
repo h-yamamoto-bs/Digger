@@ -10,8 +10,8 @@ import re
 import sqlite3
 from typing import Any
 
-from .. import defaults, inventory, logs, paths, platform_fs
-from ..api import _bool, _int, _page, _str
+from .. import defaults, inventory, logs, paths, platform_fs, retention
+from ..api import _bool, _ensure_no_job, _int, _page, _str
 from ..context import Context
 from ..errors import ApiError
 from ..export import pred_csv
@@ -122,8 +122,15 @@ def group_summary(ctx: Context, params: dict) -> dict:
     last = _last_run(c)
     summary = loads(last["summary_json"], {}) if last else {}
     t = s["totals"]
+    output = retention.summary(c)
+    # 整理案の作成前。重複は代表 1 件、版は選択どおり。個人・開発資料や選択範囲は案の段階で反映する。
+    eligible = c.execute("""SELECT COUNT(*) FROM current_files WHERE noise IS NULL
+                            AND COALESCE(reason,'') NOT IN ('reparse_point','cloud_placeholder')""").fetchone()[0]
+    extra = t["duplicate_file_count"] - t["duplicate_group_count"]
     return {
         "kinds": kinds,
+        "output": output,
+        "output_estimate": max(0, eligible - extra - output["series"]["older_unique"]),
         "file_count": t["file_count"],
         "noise_count": t["noise_count"],
         "analyzable_count": t["file_count"] - t["noise_count"] - t["unanalyzed_count"],
@@ -187,9 +194,17 @@ def group_list(ctx: Context, params: dict) -> dict:
         raise ApiError("bad_params", "order は asc か desc です")
     w = ("WHERE " + " AND ".join(where)) if where else ""
     total = c.execute(f"SELECT COUNT(*) FROM groups g {w}", args).fetchone()[0]
-    rows = c.execute(f"SELECT g.* FROM groups g {w} ORDER BY {_GROUP_SORTS[sort]} {order}, g.id LIMIT ? OFFSET ?",
+    rows = c.execute(f"""SELECT g.*, d.mode, d.latest_path FROM groups g
+                         LEFT JOIN group_decisions d ON d.kind=g.kind AND d.gkey=g.gkey
+                         {w} ORDER BY {_GROUP_SORTS[sort]} {order}, g.id LIMIT ? OFFSET ?""",
                      args + [limit, offset]).fetchall()
-    return {"total": total, "offset": offset, "limit": limit, "items": [_group_brief(c, g) for g in rows]}
+    items = [_group_brief(c, g) for g in rows]
+    for item, row in zip(items, rows):
+        if row["mode"]:
+            item["output_mode"] = row["mode"]
+            if row["latest_path"]:
+                item["latest_path"] = row["latest_path"]
+    return {"total": total, "offset": offset, "limit": limit, "items": items}
 
 
 def group_detail(ctx: Context, params: dict) -> dict:
@@ -222,11 +237,31 @@ def group_detail(ctx: Context, params: dict) -> dict:
     ovs = [o for o in overrides.listing(c) if o["kind"] == g["kind"] and
            (o["gkey"] == g["gkey"] or (o["payload"] or {}).get("from") == g["gkey"])]
     out = _group_brief(c, g)
+    if not offset:
+        out["output"] = retention.detail(c, g["kind"], gid)
     out.update({"evidence": loads(g["evidence_json"]), "members": members, "member_total": total,
                 "offset": offset, "limit": limit, "overrides": ovs,
                 "allowed_actions": list(overrides.DUP_ACTIONS) if g["kind"] == "dup" else
                 (["adopt", "reject"] + list(overrides.ACTIONS) if g["status"] == "candidate" else list(overrides.ACTIONS))})
     return out
+
+
+def group_output_set(ctx: Context, params: dict) -> dict:
+    """重複の保護または版の出力方針を保存する。選択しただけでは削除しない。"""
+    ctx.require()
+    _ensure_no_job(ctx)
+    kind = _kind(params, required=True)
+    token = _str(params, "token", required=True)
+    mode = _str(params, "mode", required=True)
+    assert kind and token and mode
+    gid = _int(params, "group_id")
+    if (gid is not None) == _bool(params, "all_groups", False):
+        raise ApiError("bad_params", "組を一つ指定するか、全組を指定してください")
+    c = ctx.conn
+    with c:
+        if kind == "series" and pipeline.stale_reason(c):
+            raise ApiError("analysis_stale", "分析をやり直してから、残す版を選んでください")
+        return retention.choose(c, kind, gid, mode, token)
 
 
 # ------------------------------------------------------------------ 修正
@@ -529,6 +564,7 @@ def _session_state(ctx: Context) -> dict:
 
 METHODS = {
     "group_summary": group_summary, "group_list": group_list, "group_detail": group_detail,
+    "group_output_set": group_output_set,
     "group_edit": group_edit, "group_create": group_create, "override_list": override_list, "override_undo": override_undo,
     "rules_get": rules_get, "rules_set": rules_set, "analysis_diff": analysis_diff,
     "analysis_runs": analysis_runs, "export_pred": export_pred,

@@ -183,7 +183,8 @@ def _spread(xs: list[int], k: int) -> list[int]:
 
 
 def complete_linkage(nodes: Iterable[int], edges: Iterable[tuple[float, int, int]],
-                     linked: Callable[[int, int], bool], max_checks: int = MAX_LINK_CHECKS) -> list[list[int]]:
+                     linked: Callable[[int, int], bool], max_checks: int = MAX_LINK_CHECKS, *,
+                     equivalent: dict[int, tuple] | None = None) -> list[list[int]]:
     """完全連結の貪欲なまとめ。edges は (優先度, a, b)。優先度の高い組から、2 つの群のすべての組が
     linked を満たすときだけまとめる。戻り値は 2 件以上の群（構成員は id 順）。
 
@@ -192,6 +193,9 @@ def complete_linkage(nodes: Iterable[int], edges: Iterable[tuple[float, int, int
     Codex 第 2 回 上位 10）。"""
     cluster_of: dict[int, int] = {}
     members: dict[int, list[int]] = {}
+    # 同じ鍵の全組が必ず linked になる場合だけ、既知の一致を再検査しない。
+    # 違う鍵のものを含む時点でその群は通常の検査に戻す。
+    exact = dict(equivalent or {})
     for n in nodes:
         cluster_of[n] = n
         members[n] = [n]
@@ -214,12 +218,16 @@ def complete_linkage(nodes: Iterable[int], edges: Iterable[tuple[float, int, int
         if ca == cb:
             continue
         ma, mb = members[ca], members[cb]
+        same = ca in exact and exact[ca] == exact.get(cb)
         small, big = (ma, mb) if len(ma) <= len(mb) else (mb, ma)
-        if len(small) * len(big) > max_checks:
+        if not same and len(small) * len(big) > max_checks:
             big = _spread(sorted(big), max(8, max_checks // max(1, len(small))))
-        if all(ok(x, y) for x in small for y in big):
+        if same or all(ok(x, y) for x in small for y in big):
             if len(ma) < len(mb):
                 ca, cb, ma, mb = cb, ca, mb, ma
+            if not same:
+                exact.pop(ca, None)
+            exact.pop(cb, None)
             ma.extend(mb)
             for y in mb:
                 cluster_of[y] = ca

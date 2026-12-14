@@ -11,7 +11,7 @@ import time
 from collections import Counter, defaultdict
 from typing import Any
 
-from .. import defaults, inventory, logs
+from .. import defaults, inventory, logs, retention
 from ..ledger import current_generation, dumps, get_meta, loads, set_meta, utc_now
 from ..personal import OWNER_FACET_VERSION
 from . import affinity, case, describe, facet_sync, facets, features, naming, nonbusiness, overrides, similarity, terms
@@ -63,7 +63,11 @@ def detect(conn: sqlite3.Connection, settings: dict[str, Any], progress: Any = N
     ctx = PairContext(files, settings, cache)
     ctx.text = lambda fid: features.load_text(conn, fid)   # 記入欄だけが違う記録の見分け（series の T1）
     sd = SeriesDetector(ctx)
-    series_groups = sd.detect(p)
+    # 完全重複だけの組は「版違い」「同一様式」で判断を求めない。
+    def distinct(g: Group) -> bool:
+        return len({files[i].sha256 or f"#{i}" for i in g.members if i in files}) >= 2
+
+    series_groups = [g for g in sd.detect(p) if distinct(g)]
     p.update(done=1)
     p.check()
     series_of: dict[int, set[str]] = defaultdict(set)
@@ -72,7 +76,7 @@ def detect(conn: sqlite3.Connection, settings: dict[str, Any], progress: Any = N
             continue   # 定期の記録（kind=record）は同一様式の判定を妨げない
         for fid in g.members:
             series_of[fid].add(g.gkey)
-    template_groups = TemplateDetector(ctx).detect(series_of, sd.pairs)
+    template_groups = [g for g in TemplateDetector(ctx).detect(series_of, sd.pairs) if distinct(g)]
     del series_of
     p.update(done=2)
     p.check()
@@ -88,8 +92,7 @@ def detect(conn: sqlite3.Connection, settings: dict[str, Any], progress: Any = N
             g.evidence["count"] = len(g.members)   # 文に埋めた件数（修正・写しの追加の後に文を合わせるため）
     propagate_dups(series_groups + case_groups + template_groups, files)
     # 同じファイルの写しだけでできた番号・名称の群は出さない（完全重複で分かる。Q18）
-    case_groups = [g for g in case_groups
-                   if len({files[i].sha256 or f"#{i}" for i in g.members if i in files}) >= 2]
+    case_groups = [g for g in case_groups if distinct(g)]
     # 組の判定で使った shingle の置き場（上限で約 200MB）と組の記録は、この後使わないので放してから次へ進む（設計 4.5・旧 15 章のメモリ）
     del ctx, sd, cache, records, term_groups
     if save_features:
@@ -361,6 +364,7 @@ def _run(conn: sqlite3.Connection, progress: Any = None, params: dict[str, Any] 
     del groups
     p.check()
     applied = overrides.materialize(conn, run_id)
+    retention.reconcile(conn)
     facet_sync.save_auto(conn)
     facet_sync.sync(conn)   # 修正で群の所属が変わったファイルの案件・主題
     after = _snapshot(conn)
@@ -401,6 +405,7 @@ def reapply(conn: sqlite3.Connection) -> dict[str, Any]:
     """修正だけを当て直す（分析はやり直さない）。group_edit / override_undo から呼ぶ。確定は呼んだ側。
     最後の分析の要約にある「適用できなかった修正」も今の状態に書き換える。"""
     res = overrides.materialize(conn, None)
+    retention.reconcile(conn)
     res["facets"] = facet_sync.sync(conn)
     last = conn.execute("SELECT id, summary_json FROM analysis_runs WHERE finished_at IS NOT NULL "
                         "ORDER BY id DESC LIMIT 1").fetchone()

@@ -20,6 +20,7 @@ from . import identifiers, normalize, similarity
 
 # 本文が信用できない警告（設計 3.3・旧 7.4）。付いたファイルは本文を使う判定から外し、名前だけで扱う。
 BAD_WARNINGS = {"mojibake", "fragments_only", "image_only", "encoding_guess"}
+_FORM_TITLE = re.compile(r"[一-龥ぁ-んァ-ヶー]{1,24}(?:書|票|届|台帳|明細|報告|日報|月報|名簿|一覧)")
 
 FAMILY = {
     "doc": "doc", "docx": "doc", "docm": "doc", "dot": "doc", "dotx": "doc", "dotm": "doc", "rtf": "doc", "odt": "doc",
@@ -89,6 +90,32 @@ class FileFeat:
     head_line: str = ""                                          # 本文の最初の行（設計 4.1・旧 8.11：定期の記録の題の比較）
     head_hashes: dict[str, str] = field(default_factory=dict)   # 先頭 n バイトのハッシュ（設計 4.1・旧 8.11：途中で切れた写し）
     slide_titles: list[str] = field(default_factory=list)       # 発表資料のスライドの題の並び（設計 4.1・旧 8.11）
+    # 値は含めず、表の列見出しか、上から順に記入する項目名だけを持つ。
+    form_axis: str = ""
+    form_fields: tuple[str, ...] = ()
+
+    def layout_eligible(self, minimum: int) -> bool:
+        """単語の集合だけでは足りない 3 項目も、三つとも明示的な記入欄なら比較する。"""
+        return self.text_ok and (len(self.labels) >= minimum or
+                                 (minimum == 4 and len(self.labels) == len(self.form_fields) == 3))
+
+    def same_layout(self, other: FileFeat) -> bool:
+        """行と列の向き、欄の順が一致する。シート名や題の上の宛名 1 行の違いは許す。"""
+        if not self.form_fields or self.form_fields != other.form_fields or self.form_axis != other.form_axis:
+            return False
+        if self.labels == other.labels:
+            return True
+        if (len(set(self.form_fields)) < 4 or len(self.labels - other.labels) > 1
+                or len(other.labels - self.labels) > 1):
+            return False
+        first = self.labels.difference(self.form_fields)
+        second = other.labels.difference(other.form_fields)
+        titles = {s for s in first if _FORM_TITLE.fullmatch(s)}
+        if titles != {s for s in second if _FORM_TITLE.fullmatch(s)}:
+            return False
+        if self.family == other.family == "sheet":
+            return len(first) <= 1 and len(second) <= 1
+        return bool(titles)
 
     @property
     def text_ok(self) -> bool:
@@ -134,7 +161,9 @@ class Rules:
 
     def digest(self, settings: dict[str, Any]) -> str:
         s = {k: v for k, v in settings.items() if not k.startswith("_")}
-        payload = json.dumps({"rules": self.raw, "settings": s}, ensure_ascii=False, sort_keys=True, default=str)
+        # 旧版の分析には同順位の検査と記入欄の順番がない。選択する前に一度だけ再分析を促す。
+        payload = json.dumps({"rules": self.raw, "settings": s, "grouping_version": 2},
+                             ensure_ascii=False, sort_keys=True, default=str)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -371,7 +400,7 @@ def load_text(conn: sqlite3.Connection, fid: int) -> str:
 
 # ------------------------------------------------------------------ 骨組み（設計 4.2・旧 8.6）
 _DIGITS = re.compile(r"\d+")
-_COLON = re.compile(r"^(.{1,40}?)[:：]\s*(.*)$")
+_COLON = re.compile(r"^(.{1,40}?)[:：]")
 
 
 def _label(raw: str, max_chars: int) -> tuple[str, str] | None:
@@ -396,19 +425,23 @@ def skeleton(f: FileFeat, text: str, meta: dict[str, Any], segments: list[dict[s
     """ラベルの集合（正規化したラベル → 表示用）。
 
     - 表（タブ区切りの行。表計算は全行）は、見出し行（3 欄以上で数字の無い行）の全欄と、各行の先頭列だけを使う。
-      記入された値（2 列目以降）を骨組みに入れないため。4 欄以上の見出し行の下に続く 3 欄以上の行（一覧表の記録）は
+      記入された値（2 列目以降）を骨組みに入れないため。3 欄以上の見出し行の下に続く 3 欄以上の行（一覧表の記録）は
       先頭列も値なので使わない（空行か 1 欄の行で一覧表は終わり）。
-    - 表でない行は、20 文字以下の単独行と、「項目：値」の項目。40 文字を超える行は使わない。
+    - 表でない行は、20 文字以下の単独行と、「項目：値」の項目。値が長くても欄の名前を使う。
     - 表計算はシート名、発表資料はスライドの題、文書は見出しも使う。
     """
     labels: dict[str, str] = {}
+    columns: list[str] = []
+    fields: list[str] = []
 
-    def add(raw: str) -> None:
+    def add(raw: str, ordered: list[str] | None = None) -> None:
         lab = _label(raw, max_chars)
         if lab and lab[0] not in labels:
             labels[lab[0]] = lab[1]
+        if lab and ordered is not None and len(ordered) < 64:
+            ordered.append(lab[0])
 
-    in_list = [False]   # 4 欄以上の見出し行の下（一覧表の記録の行）か
+    in_list = [False]   # 見出し行の下（一覧表の記録の行）か
 
     def add_row(cells: list[str]) -> None:
         cells = [c.strip() for c in cells if c.strip()]
@@ -417,22 +450,24 @@ def skeleton(f: FileFeat, text: str, meta: dict[str, Any], segments: list[dict[s
             if cells:
                 add_line(cells[0])
             return
+        if in_list[0] and len(cells) >= 3:
+            return   # 氏名や部署など、数字を含まないデータ行も見出しに含めない
         if _is_header_row(cells):
             for c in cells:
-                add(c)
-            in_list[0] = len(cells) >= 4
-        elif not (in_list[0] and len(cells) >= 3):
-            add(cells[0])   # 一覧表の記録の行の先頭列は記入された値なので使わない
+                add(c, columns)
+            in_list[0] = True
+        else:
+            add(cells[0], fields if len(cells) == 2 else None)
 
     def add_line(line: str) -> None:
         line = line.strip()
-        if not line or len(line) > long_chars:
+        if not line:
             return
         m = _COLON.match(line)
         if m:
-            add(m.group(1))   # 「項目：値」は項目だけ（値を含む行全体は入れない）
+            add(m.group(1), fields)   # 「項目：値」は項目だけ（値を含む行全体は入れない）
             return
-        if len(line) <= max_chars:
+        if len(line) <= min(max_chars, long_chars):
             add(line)
 
     fam = f.family
@@ -461,6 +496,10 @@ def skeleton(f: FileFeat, text: str, meta: dict[str, Any], segments: list[dict[s
                 add_row(line.split("\t"))
             else:
                 add_line(line)
+    if len(set(columns)) >= 3:
+        f.form_axis, f.form_fields = "columns", tuple(columns)
+    elif len(set(fields)) >= 3:
+        f.form_axis, f.form_fields = "fields", tuple(fields)
     return labels
 
 

@@ -1,5 +1,5 @@
 """中身がまったく同じ写しをごみ箱へ／完全削除（設計 7.5）。既定 OFF。残す 1 件（rep）は送らない。
-初期値は浅い場所の 1 件で、keep_file_ids で組ごとに指定できる。
+「最新だけ」にした版があれば保護する。ほかは浅い場所の 1 件を初期値とし、keep_file_ids で指定できる。
 
 - ごみ箱：ごみ箱が使えない場所（ネットワーク・リムーバブル）では送らない。送る直前に、写しが読み取りのときのままで、
   残す 1 件が残っていて中身（SHA-256）が同じことを確かめる。
@@ -28,7 +28,7 @@ from .preflight import OpWriter, abs_in, check_root, discard_planned, src_state
 MODES = ("trash", "purge")
 
 
-def _groups(conn: sqlite3.Connection, root: str) -> Iterator[dict[str, Any]]:
+def _groups(conn: sqlite3.Connection, root: str, group_id: int | None = None) -> Iterator[dict[str, Any]]:
     """1 回の走査で同一内容の候補を列挙する。同じ読み取りの後に処理したものは再提示しない。"""
     gen = current_generation(conn)
     removed = set()
@@ -38,10 +38,15 @@ def _groups(conn: sqlite3.Connection, root: str) -> Iterator[dict[str, Any]]:
                                AND json_extract(e.options_json,'$.generation')=? ORDER BY e.id""", (gen,)):
         removed.add(row["file_id"])
         pinned[row["sha256"]] = row["dst"]
+    scope = " AND g.id=?" if group_id is not None else ""
     rows = conn.execute("""SELECT g.id gid, g.gkey, g.user_name, g.auto_name, f.id, f.rel_path, f.size, f.mtime_ns,
-                                 f.sha256, f.hash_state, f.noise, f.reason, f.file_key, m.role
+                                 f.sha256, f.hash_state, f.noise, f.reason, f.file_key, m.role,
+                                 (SELECT v.latest_path FROM group_decisions v WHERE v.latest_sha=g.gkey
+                                  AND v.kind='series' AND v.mode='latest' LIMIT 1) latest_path
                           FROM groups g JOIN group_members m ON m.group_id=g.id JOIN files f ON f.id=m.file_id
-                          WHERE g.kind='dup' AND f.seen_gen=? ORDER BY g.id, f.rel_path""", (gen,))
+                          WHERE g.kind='dup' AND f.seen_gen=? AND NOT EXISTS(
+                              SELECT 1 FROM group_decisions d WHERE d.kind=g.kind AND d.gkey=g.gkey AND d.mode='keep')
+                          """ + scope + " ORDER BY g.id, f.rel_path", (gen, group_id) if scope else (gen,))
     for gid, members in groupby(rows, key=lambda r: r["gid"]):
         mem = list(members)
         rep = next((m for m in mem if m["role"] == "rep"), None)
@@ -53,7 +58,11 @@ def _groups(conn: sqlite3.Connection, root: str) -> Iterator[dict[str, Any]]:
         if len(valid) < 2:
             continue
         path = pinned.get(rep["gkey"])
-        if path:
+        if rep["latest_path"]:
+            rep = next((m for m in valid if m["rel_path"] == rep["latest_path"]), rep)
+            if rep["rel_path"] != rep["latest_path"]:
+                continue  # 版の選択と実際に残せるファイルが一致しない場合は再読み取りまで保留。
+        elif path:
             rep = next((m for m in valid if os.path.join(root, *m["rel_path"].split("/")) == path), rep)
         if rep not in valid:
             continue
@@ -66,7 +75,7 @@ def _normalize(text: str) -> str:
 
 
 def preview(conn: sqlite3.Connection, root: str, offset: int, limit: int, q: str = "",
-            sort: str = "id") -> dict[str, Any]:
+            sort: str = "id", group_id: int | None = None, sha256: str | None = None) -> dict[str, Any]:
     if sort not in ("id", "name", "bytes", "copies"):
         raise ApiError("bad_params", "重複の並べ方を選び直してください")
     ok, why = fsops.trash_support(root)
@@ -75,7 +84,9 @@ def preview(conn: sqlite3.Connection, root: str, offset: int, limit: int, q: str
 
     def ranked() -> Iterator[tuple[Any, int, int, dict[str, Any]]]:
         nonlocal total, n, b
-        for g in _groups(conn, root):
+        for g in _groups(conn, root, group_id):
+            if group_id is not None and sha256 != g["sha256"]:
+                continue
             rep, copies = g["rep"], g["copies"]
             name = g["name"] or rep["rel_path"].rsplit("/", 1)[-1]
             if term and term not in _normalize(name) and not any(
@@ -94,13 +105,14 @@ def preview(conn: sqlite3.Connection, root: str, offset: int, limit: int, q: str
     for _, gid, size, group in heapq.nsmallest(offset + limit, ranked())[offset:]:
         rep, copies = group["rep"], group["copies"]
         items.append({"group_id": gid, "name": group["name"], "sha256": group["sha256"],
+                      "latest_protected": bool(rep["latest_path"]),
                       "rep": rep["rel_path"], "rep_file_id": rep["id"], "rep_mtime": ns_to_iso(rep["mtime_ns"]),
                       "copies": [c["rel_path"] for c in copies],
                       "copy_items": [{"file_id": c["id"], "rel_path": c["rel_path"], "size": c["size"],
                                       "mtime": ns_to_iso(c["mtime_ns"])} for c in copies], "bytes": size})
     return {"groups": total, "copies": n, "bytes": b, "trash_available": ok, "trash_unavailable_reason": why or None,
             "total": total, "offset": offset, "limit": limit, "items": items, "generation": current_generation(conn),
-            "notes": ["中身がまったく同じファイルのうち、初めは最も浅い場所の 1 件を保護します",
+            "notes": ["「最新だけ残す」で選んだ版を優先し、それ以外は浅い場所にある 1 件を保護します",
                       "ごみ箱へ送ったものは Digger の「取り消し」では戻せません。ごみ箱から元に戻してください",
                       "完全削除は取り消せません。対象の一覧を対応表として先に保存します"]}
 
@@ -132,6 +144,8 @@ def plan(conn: sqlite3.Connection, root: str, mode: str, verify: bool, file_ids:
                 continue
             if len(pinned) != 1:
                 raise ApiError("bad_params", "各組の基準にするファイルは 1 件だけ選んでください")
+            if g["rep"]["latest_path"] and pinned[0]["id"] != g["rep"]["id"]:
+                raise ApiError("target_list_changed", "「最新だけ残す」で選んだ版は保護します。先に版の選択を変更してください")
             if any(m["noise"] or m["hash_state"] != "full" or m["reason"] in
                    ("reparse_point", "cloud_placeholder") for m in members):
                 raise ApiError("bad_params", "この組では残す場所を変更できません")

@@ -40,6 +40,7 @@ function DuplicateGroup({ group, value, change, generation }: {
         {remove.length === other.length ? "この組を解除" : "保護以外を選択"}
       </Button>
     </div>
+    {group.latest_protected && <small>「最新だけ残す」で選んだ版を保護中です。変更するには「版違い」で「すべて残す」を選んでください。</small>}
     {entries.slice(0, show).map(item => {
       const pinned = item.file_id === keep.file_id;
       const trash = marked.has(item.file_id);
@@ -47,7 +48,8 @@ function DuplicateGroup({ group, value, change, generation }: {
       const dir = path.slice(0, path.lastIndexOf("/") + 1);
       return <div className="dg-dup-row" data-trash={trash} key={item.file_id}>
         <label><input type="radio" name={"keep-" + group.group_id} aria-label={path + " を保護"}
-          checked={pinned} onChange={() => update(item, remove.filter(x => x.file_id !== item.file_id))} />
+          checked={pinned} disabled={group.latest_protected}
+          onChange={() => update(item, remove.filter(x => x.file_id !== item.file_id))} />
           {pinned ? "保護中" : "保護"}</label>
         <div className="dg-lines" title={path}><strong>{path.slice(dir.length)}</strong><small>{dir || "対象フォルダ直下"}</small></div>
         <time>{dt(item.mtime)}</time>
@@ -61,8 +63,10 @@ function DuplicateGroup({ group, value, change, generation }: {
 }
 
 /** SHA-256 が一致した組のみ。別ページの選択も確定の前に全件再掲する。 */
-export function DuplicateReview({ onClose, onRescan, initialSearch = "" }: {
+export type DuplicateTarget = { group_id: number; sha256: string };
+export function DuplicateReview({ onClose, onRescan, initialSearch = "", target }: {
   onClose: () => void; onRescan: () => void; initialSearch?: string;
+  target?: DuplicateTarget;
 }) {
   const act = useAction();
   const job = useApp(x => x.job);
@@ -87,11 +91,11 @@ export function DuplicateReview({ onClose, onRescan, initialSearch = "" }: {
   useEffect(() => {
     let ignore = false;
     setErr("");
-    call<TrashDupsPreview>("trash_dups_preview", { limit: PAGE, offset, sort, q: term }).then(r => {
+    call<TrashDupsPreview>("trash_dups_preview", { limit: PAGE, offset, sort, q: term, ...target }).then(r => {
       if (!ignore) setPage({ term, offset, sort, data: r });
     }, e => { if (!ignore) setErr(userMessage(e)); });
     return () => { ignore = true; };
-  }, [term, offset, sort]);
+  }, [term, offset, sort, target]);
   const chosen = [...picks.values()].filter(x => x.remove.length > 0);
   const remove = chosen.flatMap(g => g.remove.map(item => ({ ...item, keeper: g.keep.rel_path })));
   const total = remove.reduce((v, x) => v + x.size, 0);
@@ -179,7 +183,7 @@ export function DuplicateReview({ onClose, onRescan, initialSearch = "" }: {
                 <div key={m.file_id} className="dg-dup-pair"><strong>削除　{m.rel_path}</strong><div>保護　{m.keeper}</div></div>)}</div>
             </div> : <div className="dg-dup-body">
               <div>中身が完全に一致したファイルです。各組で 1 件を保護します。右の「削除」にチェックしたものだけをごみ箱へ送ります。</div>
-              <div className="dg-command">
+              {!target && <div className="dg-command">
                 <Input type="search" aria-label="重複ファイルを検索" contentBefore={<SearchRegular />} value={q} maxLength={1000}
                   onChange={(_, d) => setQ(d.value)} placeholder="名前・場所を検索" />
                 <select disabled={busy} value={sort} aria-label="重複の並べ方" title="重複の並べ方"
@@ -200,7 +204,7 @@ export function DuplicateReview({ onClose, onRescan, initialSearch = "" }: {
                     <Button size="small" disabled={busy || offset + PAGE >= preview.total} onClick={() => setOffset(offset + PAGE)}>次の組</Button>
                   </>}
                 </>}
-              </div>
+              </div>}
               {analyzing && <InfoBar>
                 分析中も選択できます。先に整理するときは分析を止めます。分析は後からやり直せます。{" "}
                 <Button size="small" disabled={busy} onClick={() => void stopAnalysis()}>

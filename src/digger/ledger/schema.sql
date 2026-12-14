@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS group_members(
 );
 CREATE INDEX IF NOT EXISTS ix_group_members_file ON group_members(file_id);
 
+-- まとまりごとの判断。再分析で groups を再構築するため、群番号ではなく内容のキーを使う。
+CREATE TABLE IF NOT EXISTS group_decisions(
+  kind TEXT NOT NULL, gkey TEXT NOT NULL, mode TEXT NOT NULL, signature TEXT NOT NULL,
+  latest_path TEXT, latest_sha TEXT,
+  PRIMARY KEY(kind, gkey)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ix_group_decisions_latest ON group_decisions(latest_sha) WHERE latest_sha IS NOT NULL;
+
 -- ファイルごとの性質（版 2）：文書の種類・相手先・話題・期間・案件・部署・タグ・業務の資料でないもの
 CREATE TABLE IF NOT EXISTS file_facets(
   file_id INT, facet TEXT, value TEXT, label TEXT, score REAL, source TEXT, run_id INT,

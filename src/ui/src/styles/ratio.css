@@ -1,0 +1,62 @@
+.dg-output-ratio {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  min-width: 0;
+  color: var(--colorNeutralForeground1);
+  background-color: var(--colorNeutralBackground2);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.dg-ratio-heading, .dg-ratio-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap;
+}
+.dg-ratio-heading { font-weight: 600; }
+.dg-ratio-heading span { font-size: 12px; font-weight: 400; color: var(--colorNeutralForeground2); }
+.dg-ratio-track { height: 6px; overflow: hidden; background: var(--colorNeutralStroke1); border-radius: 6px; margin: 6px 0; }
+.dg-ratio-track > div { background: var(--colorCompoundBrandBackground); height: 100%; }
+.dg-ratio-row::before { width: 8px; height: 8px; border-radius: 50%; background: var(--colorNeutralStroke1); content: ""; }
+.dg-ratio-track + .dg-ratio-row::before { background: var(--colorCompoundBrandBackground); }
+.dg-ratio-row span { margin-right: auto; }
+.dg-ratio-row strong { font-weight: 550; }
+.dg-ratio-row b { min-width: 49px; text-align: end; color: var(--colorNeutralForeground2); font-weight: 400; }
+.dg-export-footer { border-top: 1px solid var(--rule); }
+.dg-export-footer .dg-output-ratio { background: transparent; padding: 7px 14px; border-radius: 0; }
+.dg-export-footer .dg-ratio-row { gap: 6px; }
+.dg-output-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 38%); gap: 12px;
+}
+.dg-output-summary .dg-output-ratio { align-self: center; }
+.dg-export-folders > .dg-output-ratio { min-width: 235px; flex: 0 1 320px; }
+@media (max-width: 940px) {
+  .dg-export-folders { flex-wrap: wrap; gap: 8px 12px; }
+  .dg-export-folders > .dg-output-ratio { flex: 0 1 245px; }
+  .dg-export-folders > div { min-width: 175px; }
+}
+@media (max-width: 610px) {
+  .dg-output-summary { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 625px) {
+  .dg-output-summary .dg-output-ratio { padding: 4px 9px; }
+  .dg-output-summary .dg-ratio-track { height: 4px; margin-block: 3px; }
+}
+.dg-list > .dg-output-ratio { display: none; }
+@container (max-width: 280px) {
+  .dg-export-footer .dg-output-ratio { font-size: 12px; padding-inline: 8px; }
+  .dg-export-footer .dg-ratio-row::before { display: none; }
+}
+@media (max-height: 650px) {
+  .dg-export-footer .dg-output-ratio { font-size: 12px; padding-block: 4px; }
+  .dg-export-footer .dg-ratio-track { margin-block: 3px; height: 4px; }
+}
+/* 小さい画面では親子フォルダを選べる高さを残し、一覧の上に件数と比率を並べる。 */
+@media (max-height: 560px) {
+  .dg-export-footer .dg-output-ratio { display: none; }
+  .dg-list > .dg-output-ratio {
+    display: flex; flex-wrap: wrap; gap: 3px 14px; line-height: 18px;
+    padding: 3px 9px; font-size: 12px; border-radius: 0;
+  }
+  .dg-list .dg-ratio-track, .dg-list .dg-ratio-heading span { display: none; }
+  .dg-list .dg-ratio-row { gap: 5px; }
+  .dg-list .dg-ratio-row b { min-width: auto; }
+}

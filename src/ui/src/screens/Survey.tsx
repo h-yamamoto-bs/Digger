@@ -8,6 +8,7 @@ import { FileIcon, FolderIcon } from "../components/FileIcons";
 import { FileBrowser, type FileFilter } from "../components/FileBrowser";
 import { basename, bytes, n, of, pct, secs, unanalyzedLabel } from "../lib/format";
 import { DuplicateReview } from "./DuplicateReview";
+import { SurveyChoices } from "../components/GroupChoices";
 import { jobErrorText, useApp } from "../store";
 
 /** 走査と、本文を読み取る場合は続けて分析を動かす。 */
@@ -176,6 +177,7 @@ export function SurveyScreen() {
   })();
   const took = session.scan_started_at && endAt ? Math.max(0, (endAt - new Date(session.scan_started_at).getTime()) / 1000) : null;
   const unclassified = gs?.unclassified_count ?? null;
+  const reviewable = Math.max(0, (t?.duplicate_group_count ?? 0) - (gs?.output?.dup.chosen ?? 0));
 
   const folderName = basename(session.root ?? "") || session.root;
   return (
@@ -255,6 +257,7 @@ export function SurveyScreen() {
               </Button>
             </InfoBar>
           )}
+          {!filter && gs && analyze?.analyzed && !analyze.stale_reason && <SurveyChoices summary={gs} />}
           {filter ? (
             <section id="survey-files" className="dg-survey-files">
               <Button size="small" appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => setFilter(null)}>
@@ -300,8 +303,8 @@ export function SurveyScreen() {
                   <span>重複の写し</span>
                   <strong>{n(Math.max(0, t.duplicate_file_count - t.duplicate_group_count))} 件</strong>
                   {t.duplicate_group_count > 0 &&
-                    <Button size="small" icon={<CopyRegular />} disabled={!!job && job.kind !== "analyze"} onClick={() => setDups(true)}>
-                      重複を整理（{n(t.duplicate_group_count)} 組）
+                    <Button size="small" icon={<CopyRegular />} disabled={(!reviewable || !!job && job.kind !== "analyze")} onClick={() => setDups(true)}>
+                      {reviewable ? "重複を整理（" + n(reviewable) + " 組）" : "全組を保護中"}
                     </Button>}
                 </div>
                 <div>

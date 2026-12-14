@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
-from .. import defaults, personal
+from .. import defaults, personal, retention
 from ..errors import ApiError
 from ..ledger import dumps, get_meta, loads, utc_now
 from . import compose, external, facets, materials, propose
@@ -289,7 +289,8 @@ def _rebuild(conn: sqlite3.Connection, plan_id: int, levels: list[str] | None,
                      [(plan_id, fid, ids.get(it["node_key"]) if it["node_key"] else None, it["dest_name"],
                        it["action"], it["source"]) for fid, it in lay.items.items()])
     opts = loads(p["options_json"], {}) or {}
-    opts["built"] = {"generation": u.generation, "analysis_run": u.analysis_run, "at": utc_now()}
+    opts["built"] = {"generation": u.generation, "analysis_run": u.analysis_run,
+                     "output_revision": retention.revision(conn), "at": utc_now()}
     opts["unapplied_rules"] = lay.unapplied_rules
     opts["unapplied_reasons"] = unapplied_reasons(rules, lay)
     opts["unapplied_overrides"] = u.unapplied_overrides
@@ -405,14 +406,19 @@ def _state_snapshot(conn: sqlite3.Connection, plan_id: int, built: dict | None) 
         b = loads(r["basis_json"], {}) or {}
         if b.get("key"):
             sigs[b["key"]] = b.get("signature")
-    return {"built": {"generation": (built or {}).get("generation"), "analysis_run": (built or {}).get("analysis_run")},
+    return {"built": dict(built or {}),
             "nodes": nodes, "sigs": sigs, "at": utc_now()}
+
+
+def _same_inputs(a: dict, b: dict) -> bool:
+    return (a.get("generation") == b.get("generation") and a.get("analysis_run") == b.get("analysis_run")
+            and a.get("output_revision", 0) == b.get("output_revision", 0))
 
 
 def _restore_states(conn: sqlite3.Connection, plan_id: int, snap: dict[str, Any], built: dict) -> dict[str, Any]:
     """覚えておいた確認の状態を戻す：同じ鍵・同じ署名（名前と中のファイルが同じ）のフォルダだけ。"""
     sb = snap.get("built") or {}
-    if (sb.get("generation"), sb.get("analysis_run")) != (built.get("generation"), built.get("analysis_run")):
+    if not _same_inputs(sb, built):
         n = len(snap.get("nodes") or {})
         return {"restored": 0, "not_restored": n,
                 "reasons": ([f"前にこの答えで確認した {n} 個のフォルダは、そのあと調査か分析をやり直したため、"
@@ -480,8 +486,7 @@ def set_choices(conn: sqlite3.Connection, plan_id: int, choices: dict[str, str],
     back = states.get(new_key) if new_key != old_key else None
     built_now = opts.get("built") or {}
     known = None
-    if back is not None and ((back.get("built") or {}).get("generation"), (back.get("built") or {}).get("analysis_run")) \
-            == (built_now.get("generation"), built_now.get("analysis_run")):
+    if back is not None and _same_inputs(back.get("built") or {}, built_now):
         known = back.get("sigs") or {}
     res = rebuild(conn, plan_id, check=check, known=known,
                   new_text="分け方の答えを変えてできたフォルダです。確かめてください")
@@ -550,6 +555,7 @@ def delete(conn: sqlite3.Connection, plan_id: int) -> None:
 
 
 STALE_TEXT = {
+    "output_changed": "整理案を作った後に、まとまりで出力する版を変更しました",
     "rescanned": "整理案を作った後に、フォルダの読み取りをやり直しました",
     "reanalyzed": "整理案を作った後に、分析をやり直しました",
 }
@@ -571,6 +577,8 @@ def _stale_from(conn: sqlite3.Connection, built: dict) -> str | None:
     run = conn.execute("SELECT MAX(id) FROM analysis_runs").fetchone()[0]
     if built.get("analysis_run") != run:
         return "reanalyzed"
+    if built.get("output_revision", 0) != retention.revision(conn):
+        return "output_changed"
     return None
 
 

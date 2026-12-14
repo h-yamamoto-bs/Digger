@@ -63,6 +63,7 @@ import {
   useCommon,
 } from "../components/common";
 import { usePaged } from "../components/usePaged";
+import { OutputRatio, planTotal } from "../components/OutputRatio";
 import { VirtualTable } from "../components/VirtualTable";
 import {
   cleanPathInput,
@@ -1226,6 +1227,9 @@ function PreflightView({
   const before = pf.status === "planned";
   return (
     <div className={s.col}>
+      {pf.kind === "organize" && before && pf.scope_total != null && (
+        <OutputRatio label="事前確認の結果" total={pf.scope_total} included={pf.files_planned} />
+      )}
       <div className={s.grid4}>
         <div className={s.col} style={{ gap: 0 }}>
           <Text size={200} className={s.muted}>
@@ -1724,6 +1728,10 @@ export function ExecutionDetailView({
           始めた日時 {dt(d.started_at)}・終わった日時 {dt(d.finished_at)}
         </Text>
       </div>
+      {d.kind === "organize" && !undone && d.scope_total != null && d.files_done != null &&
+        (d.status === "done" || d.status === "interrupted") &&
+        <OutputRatio label={d.status === "done" ? "出力結果" : "中断時点の出力結果"}
+          total={d.scope_total} included={d.files_done} done />}
       {res && (
         <InfoBar
           intent={
@@ -2254,6 +2262,7 @@ const REASON_TEXT: Record<string, string> = {
   source_unreadable: "元のファイルを読めなかったため動かしていません",
   dev_files:
     "プログラム・開発用のファイルのため、フォルダの構成ごと元の場所に残しました",
+  older_version: "「最新だけ残す」で旧版を出力から外し、元の場所に残しました",
   personal_kept: "個人のフォルダの資料のため、設定により元の場所に残しました",
   unknown_op: "知らない操作です",
   no_safe_rename:
@@ -2836,6 +2845,35 @@ function ExcludePanel({
 
 /* ------------------------------------------------------------------ 整理の実行 */
 
+/** 同じ内容の写しも含む除外は、事前確認と同じ計算に任せる。異なる選択の古い結果は表示しない。 */
+function OutputEstimate({ plan, mode, dup, excluded }: {
+  plan: PlanBrief; mode: string; dup: string; excluded: Set<number>;
+}) {
+  const [result, setResult] = useState<{ excluded: Set<number>; plan: PlanBrief; mode: string; dup: string;
+    included?: number; error?: string }>();
+  useEffect(() => {
+    if (!excluded.size) return;
+    let ignore = false;
+    const timer = window.setTimeout(() => {
+      call<{ included: number }>("output_count", {
+        plan_id: plan.id, plan_version: plan.updated_at, mode, options: { dup_policy: dup },
+        exclude_file_ids: Array.from(excluded),
+      }).then(r => {
+        if (!ignore) setResult({ plan, mode, dup, excluded, included: r.included });
+      }, e => {
+        if (!ignore) setResult({ plan, mode, dup, excluded, error: userMessage(e) });
+      });
+    }, 120);
+    return () => { ignore = true; window.clearTimeout(timer); };
+  }, [plan, mode, dup, excluded]);
+  if (!excluded.size) return <OutputRatio label="出力の見込み" total={planTotal(plan)}
+    included={plan.items.place + (mode === "move" || dup === "keep_all" ? plan.items.dup_copy : 0)} />;
+  if (result?.plan !== plan || result.excluded !== excluded || result.mode !== mode || result.dup !== dup)
+    return <Text size={200} role="status">出力件数を計算中…</Text>;
+  if (result.included == null) return <ErrorBar text={result.error ?? "出力件数を取得できませんでした"} />;
+  return <OutputRatio label="除外後の出力の見込み" total={planTotal(plan)} included={result.included} />;
+}
+
 function OrganizeSection({
   blocked,
   onChanged,
@@ -3184,6 +3222,7 @@ function OrganizeSection({
                   </Button>
                 </InfoBar>
               )}
+              {plan && !plan.stale && !pf && <OutputEstimate plan={plan} mode={mode} dup={dup} excluded={excluded} />}
               <Field label="操作">
                 <RadioGroup
                   value={mode}
@@ -3953,7 +3992,7 @@ function TrashDupsSection({
         中身がまったく同じファイル <b>{n(pv.groups)} 組</b>のうち、残す 1
         件以外の写し <b>{n(pv.copies)} 件</b>（{bytes(pv.bytes)}
         ）から、片付けるものを選べます。はじめは何も選んでいません。残す 1
-        件は、いちばん浅い場所にあるもので、選べません。
+        件は保護されるので、ここでは選べません。
       </Text>
       <ul style={{ margin: 0, paddingLeft: 18 }}>
         {pv.notes.map((x) => (

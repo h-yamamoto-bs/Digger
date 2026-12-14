@@ -235,6 +235,15 @@ class SeriesDetector:
             return CAND, "dated_record"
         if r[1] in ("periodic", "name_content") and self._period_instance(a, b):
             return CAND, "dated_record"
+        # 保存先だけが違う「申請書」やダウンロードの「申請書 (1)」は、版を示す印が
+        # ない限り、記入欄の一致だけで一方を古い版とみなさない。日付ごとの記録は上で処理済み。
+        fa, fb = self.files[a], self.files[b]
+        if (fa.same_layout(fb) and fb.text_ok
+                and fa.layout_eligible(int(self.ctx.settings["template_min_labels_exact"]))
+                and not (fa.sha256 and fa.sha256 == fb.sha256)
+                and normalize.version_sort_key(fa.name_info.versions) == normalize.version_sort_key(fb.name_info.versions)
+                and normalize.date_sort_key(fa.name_info.dates) == normalize.date_sort_key(fb.name_info.dates)):
+            return None
         return r
 
     def _period_instance(self, a: int, b: int) -> bool:
@@ -564,12 +573,13 @@ class SeriesDetector:
         return out
 
     # ---------------------------------------------------------------- 群の形
+    def _version_rank(self, i: int) -> tuple:
+        ni = self.files[i].name_info
+        return (normalize.version_sort_key(ni.versions), normalize.date_sort_key(ni.dates),
+                self.files[i].mtime_ns)
+
     def _order(self, ids: list[int]) -> list[int]:
-        def key(i: int) -> tuple:
-            ni = self.files[i].name_info
-            return (normalize.version_sort_key(ni.versions), normalize.date_sort_key(ni.dates),
-                    self.files[i].mtime_ns, self.files[i].rel_path)
-        return sorted(ids, key=key)
+        return sorted(ids, key=lambda i: (self._version_rank(i), self.files[i].rel_path))
 
     def _reps(self, ids: list[int]) -> list[int]:
         usable = [i for i in ids if self.ctx.usable(i)]
@@ -626,8 +636,13 @@ class SeriesDetector:
             # いちばん新しいもの（版・日付の順の最後）に印（Q15）。定期の記録には付けない（古い回を消してよい関係ではない）
             last = order[-1]
             if kind == "series" and isinstance(mev.get(last), dict):
-                mev[last]["latest"] = True
-                mev[last]["text"] = "いちばん新しい版（名前の版・日付の順）。" + str(mev[last]["text"])
+                if any(self._version_rank(last) == self._version_rank(i) and not
+                       (self.files[last].sha256 and self.files[last].sha256 == self.files[i].sha256)
+                       for i in order[:-1]):
+                    mev[last]["latest_tied"] = True
+                else:
+                    mev[last]["latest"] = True
+                    mev[last]["text"] = "いちばん新しい版（名前の版・日付・更新日時の順）。" + str(mev[last]["text"])
             if layer == CAND:
                 for e in mev.values():   # 候補の根拠の強さは最大でも「弱い」（設計 4.1・旧 8.11）
                     e["strength"], e["strength_label"] = "weak", STRENGTH_LABEL["weak"]
@@ -647,6 +662,13 @@ class SeriesDetector:
                 strength = "medium"
             gev = ev(kind, strength, text, reps=reps, order=order, name_keys=sorted(kc),
                      relations=dict(kinds), layer=layer, method="rules")
+            # たとえば取引先ごとの v1・v2 は、全社共通の様式でも取引先ごとに最新版を選べる。
+            if kind == "series" and primary is not None:
+                infos = [self.files[i].name_info for i in c]
+                marks = {normalize.version_sort_key(ni.versions) for ni in infos
+                         if ni.key == primary and any(v.sub in ("num", "final", "letter") for v in ni.versions)}
+                if len(marks) >= 2 and all(ni.key == primary for ni in infos):
+                    gev["numbered_versions"] = True
             groups.append(Group(kind, gkey, order, reps, mev, gev, name,
                                 status="candidate" if layer == CAND else "auto"))
         return groups
